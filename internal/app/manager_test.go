@@ -72,6 +72,71 @@ func TestTheManagerHasNoAuthorityOverOrdinaryTickets(t *testing.T) {
 	requireErrorKind(t, err, domain.KindForbidden)
 }
 
+// 2026-11-29: the owner's chat agent (a delegate token) kept handing routine
+// moves back to the owner: answering a stuck worker, commenting, linking
+// follow-ups. On autonomous tickets it now has the manager's reach; ordinary
+// tickets still need the lease, and the manager's own bookkeeping stays its own.
+func TestADelegateKeepsAutonomousTicketsMovingLikeTheManager(t *testing.T) {
+	f := newFixture(t)
+	api := f.repo("acme/api")
+	auto, err := f.board.Create(f.ctx, owner, domain.TicketDraft{Kind: "story", Title: "autopilot", RepoID: api.ID, IsAutonomous: true})
+	if err != nil {
+		t.Fatalf("create autonomous: %v", err)
+	}
+	id := auto.Ticket.ID
+	follow, err := f.board.Create(f.ctx, owner, domain.TicketDraft{Kind: "story", Title: "follow-up", RepoID: api.ID, IsAutonomous: true})
+	if err != nil {
+		t.Fatalf("create follow-up: %v", err)
+	}
+	if _, err := f.board.Comment(f.ctx, delegate, id, "Direction: fix the circle pick, keep every test."); err != nil {
+		t.Fatalf("delegate comments without a lease: %v", err)
+	}
+	if _, err := f.board.LinkTickets(f.ctx, delegate, follow.Ticket.ID, "follow_up_of", id); err != nil {
+		t.Fatalf("delegate links a follow-up without a lease: %v", err)
+	}
+	if _, err := f.board.Block(f.ctx, delegate, id, "loops on the same failure"); err != nil {
+		t.Fatalf("delegate parks an autonomous ticket: %v", err)
+	}
+	if _, err := f.board.ManagerFlags(f.ctx, delegate, app.RepoScope{}); err != nil {
+		t.Fatalf("delegate reads the manager's flags: %v", err)
+	}
+	if _, err := f.board.Unblock(f.ctx, delegate, id, "cause fixed"); err != nil {
+		t.Fatalf("delegate unblocks: %v", err)
+	}
+	_, err = f.board.RecordManagerUsage(f.ctx, delegate, app.ManagerSessionInput{CostUSD: 1})
+	requireErrorKind(t, err, domain.KindForbidden)
+
+	plain, err := f.board.Create(f.ctx, owner, domain.TicketDraft{Kind: "story", Title: "owner reviews this", RepoID: api.ID})
+	if err != nil {
+		t.Fatalf("create ordinary: %v", err)
+	}
+	_, err = f.board.Comment(f.ctx, delegate, plain.Ticket.ID, "nope")
+	requireErrorKind(t, err, domain.KindForbidden)
+	_, err = f.board.Block(f.ctx, delegate, plain.Ticket.ID, "nope")
+	requireErrorKind(t, err, domain.KindForbidden)
+}
+
+func TestADelegateMayAnswerOnlyAutonomousTickets(t *testing.T) {
+	f := newFixture(t)
+	id := f.ticket("idea", 0)
+	asked, _ := f.agentAsk(id, ask("Mobile too?"))
+	choice := 0
+	_, err := f.board.Answer(f.ctx, delegate, id, []domain.AnswerDraft{{QuestionID: asked.Questions[0].ID, Choice: &choice}})
+	requireErrorKind(t, err, domain.KindForbidden)
+
+	api := f.repo("acme/api")
+	auto, err := f.board.Create(f.ctx, owner, domain.TicketDraft{Kind: "story", Title: "autopilot", RepoID: api.ID, IsAutonomous: true})
+	if err != nil {
+		t.Fatalf("create autonomous: %v", err)
+	}
+	// No such question: the delegate is let through and the board rejects the
+	// answer itself, not the caller.
+	_, err = f.board.Answer(f.ctx, delegate, auto.Ticket.ID, []domain.AnswerDraft{{QuestionID: 999999, Choice: &choice}})
+	if err == nil || domain.KindOf(err) == domain.KindForbidden {
+		t.Fatalf("delegate answering an autonomous ticket: err=%v, want a non-permission error", err)
+	}
+}
+
 func TestOrdinaryAgentsStillCannotAnswerUnblockOrReadManagerFlags(t *testing.T) {
 	f := newFixture(t)
 	api := f.repo("acme/api")
