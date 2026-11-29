@@ -80,6 +80,7 @@ The MCP server offers these tools:
 | `report_clean_merge` | Records a conflict-free merge of the default branch into a passed commit as passed. Needs the lease. |
 | `list_tickets` | Read-only overview, optionally by lane or repo. Each line shows what the ticket is waiting on, if anything. |
 | `report_deploy` | Requires a live deployment lease. Takes `id`, `outcome` (`deployed` or `failed`) and a nonblank `summary` of up to 1,000 characters. Success needs runtime identity and health evidence; failure blocks the merged ticket. Both clear the lease. |
+| `ignore_overlap` | Delegate or manager tokens only. Adds one path or glob to a repo's overlap ignore list, with a required reason (see [Per-repo overlap ignore](#per-repo-overlap-ignore)). |
 | `report_pr_state` | For a ticket in stage `pr` within In Progress: `merged` → Deployed by default (Merged when `deploy_mode=agent`), `closed` → back to build, blocked until the owner decides, `open` → no change. The only agent write that needs no lease, and it only reconciles PR-stage tickets; `repair` returns to build without a block and needs evidence. |
 
 **Traceability rules agents follow** (they are also in every brief): end each
@@ -606,8 +607,12 @@ move out of deploying clears the lease and prevents a stale report.
 ## Per-repo overlap ignore
 
 People can configure **Files that never block parallel builds** in repository
-settings, or replace `overlap_ignore` through the repository PATCH API. Agents
-cannot change this setting. Use it for append-only registries such as message
+settings, or replace `overlap_ignore` through the repository PATCH API. A
+delegate or manager token may add one pattern at a time with the
+`ignore_overlap` tool, and must give a reason, which the board logs. Use it when
+a build is held behind another only on a file both just append to. Plain
+worker tokens cannot add patterns, and removing patterns or rewriting the list
+stays with people. Use it for append-only registries such as message
 catalogs and error-code lists whose merge conflicts can be resolved mechanically.
 Other shared source files continue to hold unstarted builds while an overlapping
 build is under way. Built-in exclusions and automatic shared-file detection

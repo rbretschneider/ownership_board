@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/rbretschneider/ownership_board/internal/domain"
@@ -74,6 +75,59 @@ func (s *RepoService) CreateManual(ctx context.Context, actor domain.Actor, draf
 		return repos.CodeRepos().Insert(ctx, &repo)
 	})
 	return repo, err
+}
+
+// maxOverlapIgnoreReason bounds the reason given for ignoring a shared file.
+const maxOverlapIgnoreReason = 500
+
+// IgnoreOverlap adds one path pattern to a repo's overlap ignore list, so two
+// builds that both touch the file no longer wait on each other to merge.
+// People, delegate agents and the board manager may add a pattern; an agent
+// must say why, and every change is logged. Only people remove patterns or
+// rewrite the whole list (Restyle). (Ryan, 2026-11-29: #305 waited 36 h
+// behind a looping #302 on one shared test file, and adding it to the list
+// is a call the board manager should be able to make.)
+func (s *RepoService) IgnoreOverlap(ctx context.Context, actor domain.Actor, repoID int64, pattern, reason string) (domain.Repo, bool, error) {
+	if !actor.IsHuman() && !actor.MayFileAutonomous() {
+		return domain.Repo{}, false, domain.Forbiddenf("only a person, a delegate agent or the board manager can add to a repo's overlap ignore list")
+	}
+	reason = strings.TrimSpace(reason)
+	if actor.IsAgent() && reason == "" {
+		return domain.Repo{}, false, domain.Invalidf("reason is required: say why builds touching this file need not wait on each other")
+	}
+	if len(reason) > maxOverlapIgnoreReason {
+		return domain.Repo{}, false, domain.Invalidf("reason is at most %d bytes", maxOverlapIgnoreReason)
+	}
+	normalized, err := domain.NormalizeRepoOverlapIgnore([]string{pattern})
+	if err != nil {
+		return domain.Repo{}, false, err
+	}
+	var repo domain.Repo
+	added := false
+	err = s.store.Write(ctx, func(repos Repos) error {
+		var err error
+		if repo, err = repos.CodeRepos().Get(ctx, repoID); err != nil {
+			return err
+		}
+		for _, existing := range repo.OverlapIgnore {
+			if existing == normalized[0] {
+				return nil
+			}
+		}
+		next := append(append([]string{}, repo.OverlapIgnore...), normalized[0])
+		if err := repo.Restyle(domain.RepoStyle{OverlapIgnore: &next}); err != nil {
+			return err
+		}
+		added = true
+		return repos.CodeRepos().SetOverlapIgnore(ctx, repo)
+	})
+	if err != nil {
+		return domain.Repo{}, false, err
+	}
+	if added && s.logger != nil {
+		s.logger.Info("overlap ignore pattern added", "repo", repo.FullName, "pattern", normalized[0], "actor", actor.Name, "reason", reason)
+	}
+	return repo, added, nil
 }
 
 // Restyle changes a repo's color, description, visibility override or

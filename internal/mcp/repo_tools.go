@@ -1,0 +1,44 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/rbretschneider/ownership_board/internal/domain"
+)
+
+type ignoreOverlap struct{ s Services }
+
+func (ignoreOverlap) Definition() Definition {
+	return Definition{
+		Name: "ignore_overlap",
+		Description: "Add one file path or glob to a repo's overlap ignore list. Builds that both touch a listed file no longer wait for each other to merge. " +
+			"Use it for files that many stories only append to without real conflicts, such as shared test files and registries, when a build is held behind another on that file. " +
+			"Only a delegate or manager token (or a person) may call this, and an agent must give the reason. Removing patterns stays with the owner in repo settings.",
+		InputSchema: object(map[string]any{
+			"repo_id": prop("integer", "The repo (see list_repos)."),
+			"pattern": prop("string", "A repo-relative path or glob, one segment per directory, for example `tests/ui/DressUpWorkflowTests.cpp` or `src/*/Catalog.cpp`."),
+			"reason":  prop("string", "Why builds touching this file need not wait for each other, in a sentence."),
+		}, "repo_id", "pattern", "reason"),
+	}
+}
+
+func (t ignoreOverlap) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	var args struct {
+		RepoID  int64  `json:"repo_id"`
+		Pattern string `json:"pattern"`
+		Reason  string `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	repo, added, err := t.s.Repos.IgnoreOverlap(ctx, actor, args.RepoID, args.Pattern, args.Reason)
+	if err != nil {
+		return "", err
+	}
+	if !added {
+		return fmt.Sprintf("%s already ignores that pattern for overlap (%d patterns).", repo.FullName, len(repo.OverlapIgnore)), nil
+	}
+	return fmt.Sprintf("Added it to %s's overlap ignore list (%d patterns). Held builds that only shared this file can start on their next claim.", repo.FullName, len(repo.OverlapIgnore)), nil
+}
