@@ -318,8 +318,8 @@ func (s *CIService) resolve(ctx context.Context, target CITarget) (ciContext, er
 // resolveAction checks who may act and why, and resolves the ticket the
 // action is recorded on.
 func (s *CIService) resolveAction(ctx context.Context, actor domain.Actor, ticketID int64, reason string) (ciContext, string, error) {
-	if !actor.IsHuman() && !actor.IsBoardManager() {
-		return ciContext{}, "", domain.Forbiddenf("only a person or the board manager can re-run or cancel CI")
+	if !actor.IsHuman() && !actor.ActsForTheOwner() {
+		return ciContext{}, "", domain.Forbiddenf("only a person, the board manager or a delegate token can re-run or cancel CI")
 	}
 	if ticketID <= 0 {
 		return ciContext{}, "", domain.Invalidf("ticket_id is required: every CI action is recorded on a ticket's history")

@@ -18,7 +18,7 @@ type managerFlags struct{ s Services }
 func (managerFlags) Definition() Definition {
 	return Definition{
 		Name: "manager_flags",
-		Description: "Board manager only. Lists autonomous tickets that need you: escalated (blocked or open questions), cycling " +
+		Description: "Board manager or delegate token only. Lists autonomous tickets that need you: escalated (blocked or open questions), cycling " +
 			"(same failure again, repeated repair or review rounds), over the build cap, or stalled. Each flag has a fingerprint; " +
 			"handle each once. Also returns today's spend against the daily budget.",
 		InputSchema: object(map[string]any{
@@ -65,7 +65,7 @@ type answerQuestions struct{ s Services }
 func (answerQuestions) Definition() Definition {
 	return Definition{
 		Name: "answer_questions",
-		Description: "Board manager only, autonomous tickets only. Answer a ticket's open questions so its worker can continue. " +
+		Description: "Board manager or delegate token only, autonomous tickets only. Answer a ticket's open questions so its worker can continue. " +
 			"Pick an option by index, or write text. Product-level answers are recorded like any decision, so the owner can review " +
 			"and override them.",
 		InputSchema: object(map[string]any{
@@ -107,7 +107,7 @@ type unblockTicket struct{ s Services }
 func (unblockTicket) Definition() Definition {
 	return Definition{
 		Name: "unblock_ticket",
-		Description: "Board manager only, autonomous tickets only. Lift a block once its cause is fixed or decided, with a short " +
+		Description: "Board manager or delegate token only, autonomous tickets only. Lift a block once its cause is fixed or decided, with a short " +
 			"note telling the next worker pass what changed.",
 		InputSchema: object(map[string]any{
 			"id":      ticketIDProp(),

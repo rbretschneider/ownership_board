@@ -27,10 +27,10 @@ func (s ManagerStatus) CanSpend() bool {
 }
 
 func requireManagerOrPerson(actor domain.Actor) error {
-	if actor.IsHuman() || actor.IsBoardManager() {
+	if actor.IsHuman() || actor.ActsForTheOwner() {
 		return nil
 	}
-	return domain.Forbiddenf("only a person or the board manager token can read the manager's view")
+	return domain.Forbiddenf("only a person, the board manager or a delegate token can read the manager's view")
 }
 
 // ManagerFlags lists what needs the board manager in scope: autonomous tickets

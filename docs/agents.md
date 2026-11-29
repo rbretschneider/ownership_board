@@ -318,6 +318,14 @@ lease, so it never collides with the worker:
 It cannot change lanes, specs or designs, merge, or touch an ordinary ticket.
 Every action is on the ticket's timeline under the manager token's name.
 
+A **delegate** token (the owner's own chat agent) has the same reach on
+autonomous tickets, without their lease. It can answer questions, unblock or
+park tickets, comment, link tickets, read the manager's flags, and re-run or
+cancel CI under the same rules. That way the chat agent can keep the board moving
+while the manager is off. On an ordinary ticket a delegate still needs the
+lease. The manager's own bookkeeping (spend, activity, link expiry) stays with
+the manager token.
+
 **CI through the board.** The manager reads and acts on CI with four tools,
 using the connection or token the board syncs repos with (see `.env.example`
 for the permissions it needs):

@@ -44,6 +44,16 @@ func (a Actor) IsBoardManager() bool {
 	return a.IsAgent() && a.IsManager
 }
 
+// ActsForTheOwner reports whether the actor may keep autonomous tickets moving
+// on the owner's behalf without their lease: the board manager, or a delegate
+// token (the owner's own chat agent, never given to an unattended runner).
+// Both may answer, unblock, comment, link, read the manager's flags and act on
+// CI for autonomous tickets; neither may touch an ordinary ticket without its
+// lease. (Ryan, 2026-11-29: the chat agent kept handing these back to him.)
+func (a Actor) ActsForTheOwner() bool {
+	return a.IsAgent() && (a.IsManager || a.IsDelegate)
+}
+
 // MayFileAutonomous reports whether the actor may file a ticket that runs to
 // a pull request without stopping for the owner.
 func (a Actor) MayFileAutonomous() bool {

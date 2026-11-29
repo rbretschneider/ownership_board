@@ -23,6 +23,11 @@ func requireLeaseForAgent(ticket domain.Ticket, actor domain.Actor, now time.Tim
 		}
 		return domain.Forbiddenf("the board manager acts only on autonomous tickets; ticket %d is not autonomous", ticket.ID)
 	}
+	// A delegate (the owner's own chat agent) has the same reach on autonomous
+	// tickets, and still needs the lease for anything else.
+	if actor.IsDelegate && ticket.IsAutonomous {
+		return nil
+	}
 	if !ticket.IsLeased(now) || ticket.Lease.Holder != actor.Name {
 		return domain.Forbiddenf("claim ticket %d first: an agent may only change a ticket it holds the lease on", ticket.ID)
 	}
