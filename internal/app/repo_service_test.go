@@ -173,6 +173,44 @@ func TestRepoBuildTargetsCombinedEditRollback(t *testing.T) {
 	}
 }
 
+// 2026-11-29: #305 waited 36 h behind a looping #302 on one shared test file.
+// The board manager and delegate agents can add a pattern, with a reason; a
+// plain worker cannot, and only people rewrite or shrink the list.
+func TestDelegatesAndTheManagerCanAddAnOverlapIgnorePattern(t *testing.T) {
+	f := newFixture(t, &scriptedSource{names: []string{"example/app"}})
+	if err := f.repos.Sync(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	repo := f.repoNamed("example/app")
+	reason := "stories only append test cases to this file"
+	if _, _, err := f.repos.IgnoreOverlap(f.ctx, agent, repo.ID, "tests/ui/DressUpWorkflowTests.cpp", reason); domain.KindOf(err) != domain.KindForbidden {
+		t.Fatalf("a plain worker added a pattern: %v", err)
+	}
+	if _, _, err := f.repos.IgnoreOverlap(f.ctx, manager, repo.ID, "tests/ui/DressUpWorkflowTests.cpp", "  "); domain.KindOf(err) != domain.KindInvalid {
+		t.Fatalf("an agent added a pattern without a reason: %v", err)
+	}
+	if _, _, err := f.repos.IgnoreOverlap(f.ctx, manager, repo.ID, "../outside.cpp", reason); domain.KindOf(err) != domain.KindInvalid {
+		t.Fatalf("an invalid pattern was accepted: %v", err)
+	}
+	saved, added, err := f.repos.IgnoreOverlap(f.ctx, manager, repo.ID, " tests/ui/DressUpWorkflowTests.cpp ", reason)
+	if err != nil || !added || len(saved.OverlapIgnore) != 1 || saved.OverlapIgnore[0] != "tests/ui/DressUpWorkflowTests.cpp" {
+		t.Fatalf("manager add: %v %v %v", saved.OverlapIgnore, added, err)
+	}
+	if _, added, err := f.repos.IgnoreOverlap(f.ctx, delegate, repo.ID, "tests/ui/DressUpWorkflowTests.cpp", reason); err != nil || added {
+		t.Fatalf("a repeat add should be a no-op: added=%v err=%v", added, err)
+	}
+	saved, added, err = f.repos.IgnoreOverlap(f.ctx, delegate, repo.ID, "src/ui/src/*Registry.cpp", reason)
+	if err != nil || !added || len(saved.OverlapIgnore) != 2 {
+		t.Fatalf("delegate add: %v %v %v", saved.OverlapIgnore, added, err)
+	}
+	if got := f.repoNamed("example/app"); len(got.OverlapIgnore) != 2 || got.OverlapIgnore[0] != "tests/ui/DressUpWorkflowTests.cpp" {
+		t.Fatalf("stored list: %v", got.OverlapIgnore)
+	}
+	if _, added, err := f.repos.IgnoreOverlap(f.ctx, owner, repo.ID, "docs/shared.md", ""); err != nil || !added {
+		t.Fatalf("a person needs no reason: added=%v err=%v", added, err)
+	}
+}
+
 func TestRepoOverlapIgnoreEditsAndSync(t *testing.T) {
 	source := &scriptedSource{names: []string{"example/app"}}
 	f := newFixture(t, source)
