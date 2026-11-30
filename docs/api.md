@@ -923,6 +923,21 @@ Explicit `null`, null elements, non-string elements and non-arrays return `400`.
 Agent callers receive `403`; provider synchronization preserves the setting.
 Invalid combined edits leave all repository fields unchanged.
 
+### Moving a repository to another host
+
+`POST /api/v1/repos/{id}/rehome` with
+`{"onto_repo_id": 42, "reason": "moved to Forgejo"}` gives repo `{id}` the
+hosting identity (provider, name, URL, default branch, visibility) of repo 42,
+the new host's synced copy, and deletes repo 42's row. Repo `{id}` keeps its
+tickets, settings and history. The response is the moved `Repo`.
+
+- People and delegate agent tokens only (`403` otherwise). An agent must give a
+  `reason` of at most 500 bytes (`400`); the move is logged.
+- `400` when both repos are on the same provider or are the same repo.
+- `409` when repo 42 already has tickets, work links or quarantined tests.
+
+See [forgejo.md](forgejo.md#5-move-a-repo-from-github-to-forgejo).
+
 Supply at most 100 patterns, each at most 200 Unicode characters after trimming
 surrounding whitespace. Blank patterns, invalid UTF-8, control characters, any
 `..`, absolute or Windows drive-qualified paths, empty or dot segments and invalid

@@ -81,6 +81,32 @@ func (r codeRepoRepo) Update(ctx context.Context, repo domain.Repo) error {
 	return nil
 }
 
+// IsReferenced reports whether any ticket, work link or quarantine entry points
+// at the repo.
+func (r codeRepoRepo) IsReferenced(ctx context.Context, id int64) (bool, error) {
+	var count int
+	err := r.q.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM tickets WHERE repo_id = ?)
+			+ (SELECT COUNT(*) FROM work_links WHERE repo_id = ?)
+			+ (SELECT COUNT(*) FROM test_quarantine WHERE repo_id = ?)`, id, id, id).Scan(&count)
+	return count > 0, err
+}
+
+// Rehome moves the hosting identity of onto (provider, name, address, branch,
+// visibility, sync state) to the repo fromID and deletes onto's row. fromID keeps
+// its id, tickets, settings and history. The caller checks onto is unreferenced.
+func (r codeRepoRepo) Rehome(ctx context.Context, fromID int64, onto domain.Repo) error {
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM repos WHERE id = ?`, onto.ID); err != nil {
+		return err
+	}
+	_, err := r.q.ExecContext(ctx,
+		`UPDATE repos SET provider = ?, full_name = ?, url = ?, default_branch = ?, is_private = ?,
+			is_archived = ?, synced_at = ?, missing_since = ? WHERE id = ?`,
+		string(onto.Provider), onto.FullName, onto.URL, onto.DefaultBranch, boolToInt(onto.IsPrivate),
+		boolToInt(onto.IsArchived), formatOptionalTime(onto.SyncedAt), formatOptionalTime(onto.MissingSince), fromID)
+	return conflictOr(err, "repo %s is already on the board", onto.FullName)
+}
+
 // SetGates writes the checkpoint, agent-merge and deployment settings. Update never
 // touches them, so a repo sync can never switch one.
 func (r codeRepoRepo) SetGates(ctx context.Context, repo domain.Repo) error {

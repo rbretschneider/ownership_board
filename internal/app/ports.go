@@ -146,6 +146,10 @@ type RepoRepository interface {
 	// Update writes everything but the checkpoint settings.
 	Update(ctx context.Context, repo domain.Repo) error
 	SetGates(ctx context.Context, repo domain.Repo) error
+	// IsReferenced reports whether a ticket, work link or quarantine entry points at the repo.
+	IsReferenced(ctx context.Context, id int64) (bool, error)
+	// Rehome gives fromID onto's hosting identity and deletes onto's row.
+	Rehome(ctx context.Context, fromID int64, onto domain.Repo) error
 	SetBuildTargets(ctx context.Context, repo domain.Repo) error
 	SetOverlapIgnore(ctx context.Context, repo domain.Repo) error
 	// SetBatching writes the batched verification settings.

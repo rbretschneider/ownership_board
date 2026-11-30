@@ -13,6 +13,29 @@ func (s *server) repoRoutes(rt *router) {
 	rt.anyone("GET /api/v1/repos", s.listRepos)
 	rt.human("POST /api/v1/repos", s.createRepo)
 	rt.human("PATCH /api/v1/repos/{id}", s.restyleRepo)
+	rt.anyone("POST /api/v1/repos/{id}/rehome", s.rehomeRepo)
+}
+
+// rehomeRepo moves repo {id} onto another host's copy, onto_repo_id; the
+// service allows people and delegate agents only.
+func (s *server) rehomeRepo(w http.ResponseWriter, r *http.Request, who caller) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var body struct {
+		OntoRepoID int64  `json:"onto_repo_id"`
+		Reason     string `json:"reason"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		return err
+	}
+	repo, err := s.deps.Repos.Rehome(r.Context(), who.actor, id, body.OntoRepoID, body.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, toRepo(repo))
+	return nil
 }
 
 func (s *server) listRepos(w http.ResponseWriter, r *http.Request, _ caller) error {
