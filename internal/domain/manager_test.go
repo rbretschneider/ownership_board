@@ -44,6 +44,11 @@ func TestManagerFlagsCycleBuildCapAndStall(t *testing.T) {
 			Ticket:     Ticket{ID: 4, IsAutonomous: true, Stage: StageBuild, UpdatedAt: now.Add(-5 * time.Hour)},
 			RecentJobs: []BuildJob{{Status: "queued"}},
 		},
+		{
+			// The board holds it back (file overlap, full slots): waiting its turn, not stalled.
+			Ticket: Ticket{ID: 5, IsAutonomous: true, Stage: StageBuild, UpdatedAt: now.Add(-7 * time.Hour)},
+			HeldBy: "its build shares files with a build under way",
+		},
 	}
 	flags := ManagerFlags(facts, settings, now)
 	byTicket := map[int64][]ManagerFlag{}
@@ -56,8 +61,8 @@ func TestManagerFlagsCycleBuildCapAndStall(t *testing.T) {
 	if kinds := flagKinds(byTicket[2]); kinds[FlagStalled] != 1 || len(byTicket[2]) != 1 {
 		t.Errorf("#2 flags = %+v, want stalled only", byTicket[2])
 	}
-	if len(byTicket[3]) != 0 || len(byTicket[4]) != 0 {
-		t.Errorf("#3/#4 flags = %+v %+v, want none", byTicket[3], byTicket[4])
+	if len(byTicket[3]) != 0 || len(byTicket[4]) != 0 || len(byTicket[5]) != 0 {
+		t.Errorf("#3/#4/#5 flags = %+v %+v %+v, want none", byTicket[3], byTicket[4], byTicket[5])
 	}
 	again := ManagerFlags(facts, settings, now.Add(time.Minute))
 	for i := range flags {

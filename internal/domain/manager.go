@@ -53,6 +53,12 @@ type ManagerTicketFacts struct {
 	// QueueMoving says, per target OS, whether a host started work within the
 	// last hour; a long-queued job on a moving queue is capacity, not stuck.
 	QueueMoving map[BuildHostOS]bool
+	// HeldBy says why the board itself holds the ticket back ("" when nothing
+	// does): its unstarted build shares files with a build under way, or every
+	// autonomous slot is taken. Such a wait ends on its own when the other work
+	// finishes, so it is not a stall (2026-11-30: four held builds were flagged
+	// stalled every hour for 7 h).
+	HeldBy string
 }
 
 // ManagerUsage is the manager's spend on one UTC day.
@@ -144,7 +150,7 @@ func stuckJob(jobs []BuildJob, moving map[BuildHostOS]bool, now time.Time) (stri
 // changed for longer than the stall limit.
 func stalled(fact ManagerTicketFacts, settings BoardSettings, now time.Time) bool {
 	ticket := fact.Ticket
-	if ticket.BlockedReason != "" || fact.OpenQuestions > 0 || len(fact.WaitingOn) > 0 || ticket.IsLeased(now) {
+	if ticket.BlockedReason != "" || fact.OpenQuestions > 0 || len(fact.WaitingOn) > 0 || fact.HeldBy != "" || ticket.IsLeased(now) {
 		return false
 	}
 	for _, job := range fact.RecentJobs {
