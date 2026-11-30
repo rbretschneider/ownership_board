@@ -42,3 +42,35 @@ func (t ignoreOverlap) Call(ctx context.Context, actor domain.Actor, raw json.Ra
 	}
 	return fmt.Sprintf("Added it to %s's overlap ignore list (%d patterns). Held builds that only shared this file can start on their next claim.", repo.FullName, len(repo.OverlapIgnore)), nil
 }
+
+type rehomeRepo struct{ s Services }
+
+func (rehomeRepo) Definition() Definition {
+	return Definition{
+		Name: "rehome_repo",
+		Description: "Move a repo to another host, for example from GitHub to Forgejo. The repo keeps its id, tickets, settings, build targets and history; " +
+			"it takes over the hosting identity of onto_repo_id, the new host's copy the board synced, which must have no tickets yet and is then removed. " +
+			"Push every branch to the new host first. Delegate token (or a person) only, with a reason.",
+		InputSchema: object(map[string]any{
+			"repo_id":      prop("integer", "The repo whose tickets and settings move (see list_repos)."),
+			"onto_repo_id": prop("integer", "The new host's copy of it, as synced from that host."),
+			"reason":       prop("string", "Why the repo moves, in a sentence."),
+		}, "repo_id", "onto_repo_id", "reason"),
+	}
+}
+
+func (t rehomeRepo) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	var args struct {
+		RepoID     int64  `json:"repo_id"`
+		OntoRepoID int64  `json:"onto_repo_id"`
+		Reason     string `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	repo, err := t.s.Repos.Rehome(ctx, actor, args.RepoID, args.OntoRepoID, args.Reason)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Repo %d is now %s on %s (%s); its tickets and settings came with it.", repo.ID, repo.FullName, repo.Provider, repo.URL), nil
+}

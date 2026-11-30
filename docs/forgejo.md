@@ -119,3 +119,27 @@ re-running or cancelling CI from the board, and listing runners.
      binds it even when the token's account is an admin.
 3. **On the board**, set the repo's merge and deploy settings exactly as for a
    GitHub repo. **Agents merge green PRs** is off until you turn it on.
+
+## 5. Move a repo from GitHub to Forgejo
+
+A repo that already has tickets keeps them when it changes host:
+
+1. Create the repo on Forgejo and push every branch and tag to it
+   (`git push --mirror` from a full clone). Branches of tickets in progress
+   must exist there before agents resume.
+2. Let the board sync Forgejo. The board lists the Forgejo copy as a separate,
+   empty repo.
+3. Move the board's repo onto that copy: `POST /api/v1/repos/{id}/rehome` with
+   `{"onto_repo_id": <the Forgejo copy>, "reason": "..."}`, or the
+   `rehome_repo` tool from a delegate token. The repo keeps its id, so every
+   ticket, dependency, setting, build target and verdict comes along. The
+   Forgejo copy's row is removed, and from then on the Forgejo sync refreshes
+   the moved repo. Only a person or a delegate token may do this. An agent
+   must give a reason, and the move is logged.
+4. Re-open any pull request that was open on GitHub as a Forgejo pull request
+   and update the ticket's PR link. Old links on finished tickets keep
+   pointing at GitHub.
+
+While GitHub still lists the repo, the next GitHub sync adds it back as a new,
+empty GitHub repo. Archive the GitHub repo once you trust the move; tickets
+never point at that new row.

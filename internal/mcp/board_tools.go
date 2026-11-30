@@ -37,7 +37,7 @@ func BoardTools(services Services) []Tool {
 		listTickets{services}, reportPRState{services}, reportDeploy{services}, setWorkModel{services},
 		managerFlags{services}, answerQuestions{services}, unblockTicket{services},
 		getVerdicts{services}, reportCleanMerge{services}, splitTicket{services},
-		listQuarantine{services}, quarantineTest{services}, ignoreOverlap{services},
+		listQuarantine{services}, quarantineTest{services}, ignoreOverlap{services}, rehomeRepo{services},
 	}, ciTools(services)...)
 }
 

@@ -252,3 +252,57 @@ func TestRepoOverlapIgnoreEditsAndSync(t *testing.T) {
 		t.Fatal(saved, err)
 	}
 }
+
+func TestARepoMovesToAnotherHostWithItsTicketsAndSettings(t *testing.T) {
+	source := &scriptedSource{names: []string{"example/app"}}
+	f := newFixture(t, source)
+	old := f.repo("example/app")
+	targets := []domain.RepoBuildTarget{{OS: "windows", Preset: "cmake", Capabilities: []string{"gl"}}}
+	if _, err := f.repos.Restyle(f.ctx, owner, old.ID, domain.RepoStyle{BuildTargets: &targets}); err != nil {
+		t.Fatal(err)
+	}
+	first := f.ticket("First", old.ID)
+	second := f.ticket("Second", old.ID)
+	if err := f.repos.Sync(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	copy := f.repoNamed("example/app")
+	if copy.Provider != domain.ProviderForgejo || copy.ID == old.ID {
+		t.Fatalf("want a separate Forgejo copy, got %+v", copy)
+	}
+	delegate := domain.Actor{Kind: domain.ActorAgent, ID: 3, Name: "chat", IsDelegate: true}
+	manager := domain.Actor{Kind: domain.ActorAgent, ID: 4, Name: "manager", IsManager: true}
+	for _, actor := range []domain.Actor{agent, manager} {
+		if _, err := f.repos.Rehome(f.ctx, actor, old.ID, copy.ID, "move"); domain.KindOf(err) != domain.KindForbidden {
+			t.Fatalf("%s: want forbidden, got %v", actor.Name, err)
+		}
+	}
+	if _, err := f.repos.Rehome(f.ctx, delegate, old.ID, copy.ID, " "); domain.KindOf(err) != domain.KindInvalid {
+		t.Fatalf("an agent must give a reason, got %v", err)
+	}
+	if _, err := f.repos.Rehome(f.ctx, owner, copy.ID, old.ID, ""); domain.KindOf(err) != domain.KindConflict {
+		t.Fatalf("a repo with tickets cannot be taken over, got %v", err)
+	}
+	moved, err := f.repos.Rehome(f.ctx, delegate, old.ID, copy.ID, "MakerCAD moves to Forgejo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ID != old.ID || moved.Provider != domain.ProviderForgejo || moved.FullName != "example/app" || len(moved.BuildTargets) != 1 {
+		t.Fatalf("moved repo %+v", moved)
+	}
+	if _, err := f.repos.Get(f.ctx, copy.ID); domain.KindOf(err) != domain.KindNotFound {
+		t.Fatalf("the copy's row should be gone, got %v", err)
+	}
+	for _, id := range []int64{first, second} {
+		if got := f.detail(id).Ticket.RepoID; got != old.ID {
+			t.Fatalf("ticket %d repo %v", id, got)
+		}
+	}
+	// The next sync refreshes the moved repo instead of adding another copy.
+	if err := f.repos.Sync(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.repoNamed("example/app"); got.ID != old.ID {
+		t.Fatalf("sync made a new copy %+v", got)
+	}
+}

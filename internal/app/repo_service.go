@@ -77,6 +77,62 @@ func (s *RepoService) CreateManual(ctx context.Context, actor domain.Actor, draf
 	return repo, err
 }
 
+// Rehome moves a repo to another host: the repo fromID takes over the hosting
+// identity of ontoID (a repo the board synced from the new host, for example
+// the Forgejo copy of a GitHub repo) and ontoID's row goes away. Every ticket,
+// setting, build target and verdict stays on fromID, so a whole queue moves at
+// once and dependencies between its tickets hold. A person or the owner's
+// delegate agent may do it (an agent must say why), and only onto a different
+// host's repo that nothing points at yet. (Ryan, 2026-11-30: MakerCAD moves
+// from GitHub to Forgejo with 13 tickets in flight; moving them one by one
+// breaks their dependency links.)
+func (s *RepoService) Rehome(ctx context.Context, actor domain.Actor, fromID, ontoID int64, reason string) (domain.Repo, error) {
+	if !actor.IsHuman() && !(actor.IsAgent() && actor.IsDelegate) {
+		return domain.Repo{}, domain.Forbiddenf("only a person or the owner's delegate agent can move a repo to another host")
+	}
+	reason = strings.TrimSpace(reason)
+	if actor.IsAgent() && reason == "" {
+		return domain.Repo{}, domain.Invalidf("reason is required: say why the repo moves")
+	}
+	if len(reason) > maxOverlapIgnoreReason {
+		return domain.Repo{}, domain.Invalidf("reason is at most %d bytes", maxOverlapIgnoreReason)
+	}
+	if fromID == ontoID {
+		return domain.Repo{}, domain.Invalidf("a repo cannot move onto itself")
+	}
+	var moved domain.Repo
+	err := s.store.Write(ctx, func(repos Repos) error {
+		from, err := repos.CodeRepos().Get(ctx, fromID)
+		if err != nil {
+			return err
+		}
+		onto, err := repos.CodeRepos().Get(ctx, ontoID)
+		if err != nil {
+			return err
+		}
+		if from.Provider == onto.Provider {
+			return domain.Invalidf("repo %d and repo %d are on the same host; move onto the new host's copy", fromID, ontoID)
+		}
+		referenced, err := repos.CodeRepos().IsReferenced(ctx, ontoID)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return domain.Conflictf("repo %d already has tickets, work links or quarantined tests; only an unused copy can be taken over", ontoID)
+		}
+		if err := repos.CodeRepos().Rehome(ctx, fromID, onto); err != nil {
+			return err
+		}
+		moved, err = repos.CodeRepos().Get(ctx, fromID)
+		if err == nil {
+			s.logger.Info("repo moved to another host", "repo_id", fromID, "from", string(from.Provider)+":"+from.FullName,
+				"to", string(onto.Provider)+":"+onto.FullName, "by", actor.Name, "reason", reason)
+		}
+		return err
+	})
+	return moved, err
+}
+
 // maxOverlapIgnoreReason bounds the reason given for ignoring a shared file.
 const maxOverlapIgnoreReason = 500
 

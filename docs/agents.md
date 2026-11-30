@@ -81,6 +81,7 @@ The MCP server offers these tools:
 | `list_tickets` | Read-only overview, optionally by lane or repo. Each line shows what the ticket is waiting on, if anything. |
 | `report_deploy` | Requires a live deployment lease. Takes `id`, `outcome` (`deployed` or `failed`) and a nonblank `summary` of up to 1,000 characters. Success needs runtime identity and health evidence; failure blocks the merged ticket. Both clear the lease. |
 | `ignore_overlap` | Delegate or manager tokens only. Adds one path or glob to a repo's overlap ignore list, with a required reason (see [Per-repo overlap ignore](#per-repo-overlap-ignore)). |
+| `rehome_repo` | Delegate token (or a person) only. Moves a repo to another host, for example GitHub to Forgejo, keeping its id, tickets and settings (see [forgejo.md](forgejo.md#5-move-a-repo-from-github-to-forgejo)). |
 | `report_pr_state` | For a ticket in stage `pr` within In Progress: `merged` → Deployed by default (Merged when `deploy_mode=agent`), `closed` → back to build, blocked until the owner decides, `open` → no change. The only agent write that needs no lease, and it only reconciles PR-stage tickets; `repair` returns to build without a block and needs evidence. |
 
 **Traceability rules agents follow** (they are also in every brief): end each
