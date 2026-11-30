@@ -62,6 +62,10 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 	if err != nil {
 		return nil, err
 	}
+	slotsFull, err := autonomousSlotsFull(ctx, repos)
+	if err != nil {
+		return nil, err
+	}
 	var facts []domain.ManagerTicketFacts
 	for _, summary := range tickets {
 		if !summary.Ticket.IsAutonomous || summary.Ticket.Stage.IsCompleted() || summary.Ticket.Stage == domain.StageEpic {
@@ -71,10 +75,33 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 		if err != nil {
 			return nil, err
 		}
+		held, err := boardHold(ctx, repos, summary.Ticket, slotsFull)
+		if err != nil {
+			return nil, err
+		}
 		facts = append(facts, domain.ManagerTicketFacts{Ticket: summary.Ticket, OpenQuestions: summary.OpenQuestions,
-			WaitingOn: summary.WaitingOn, Attempts: summary.Attempts, RecentJobs: jobs, QueueMoving: moving})
+			WaitingOn: summary.WaitingOn, Attempts: summary.Attempts, RecentJobs: jobs, QueueMoving: moving, HeldBy: held})
 	}
 	return domain.ManagerFlags(facts, settings, now), nil
+}
+
+// boardHold says why claim_work would not hand the ticket out right now
+// through no fault of its own: a full autonomous in-flight cap for a ticket
+// in Ready, or a file overlap with a build under way for an unstarted build.
+func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, slotsFull bool) (string, error) {
+	switch ticket.Stage {
+	case domain.StageReady:
+		if slotsFull {
+			return "every autonomous slot is in use", nil
+		}
+	case domain.StageBuild:
+		held, err := heldByOverlap(ctx, repos, ticket)
+		if err != nil || !held {
+			return "", err
+		}
+		return "its build shares files with a build under way", nil
+	}
+	return "", nil
 }
 
 // queueStartWindow is how recently a host must have started work for its
