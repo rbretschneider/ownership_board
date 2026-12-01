@@ -108,6 +108,10 @@ func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, slotsFull
 // queue to count as moving.
 const queueStartWindow = time.Hour
 
+// queueBusyWindow is how long a running job counts as the host serving its queue;
+// past it the job itself is flagged as running too long.
+const queueBusyWindow = 4 * time.Hour
+
 // queuesMoving reports, per target OS, whether a build host started a job or
 // batch within queueStartWindow. A long queue on a host that keeps starting
 // work is capacity, not a fault (2026-11-22: with a six-hour Windows queue the
@@ -119,7 +123,11 @@ func queuesMoving(ctx context.Context, repos Repos, now time.Time) (map[domain.B
 		return nil, err
 	}
 	for _, job := range jobs {
-		if job.StartedAt != nil && now.Sub(*job.StartedAt) < queueStartWindow {
+		// A job started within the window, or one still running for less than the busy
+		// window: the host is serving the queue, so a long wait behind it is capacity.
+		// 2026-12-01: two-hour Windows runs made every queued job look stuck after an
+		// hour, and the manager spent a session on each.
+		if job.StartedAt != nil && now.Sub(*job.StartedAt) < queueBusyWindow {
 			moving[job.Target.OS] = true
 		}
 	}
