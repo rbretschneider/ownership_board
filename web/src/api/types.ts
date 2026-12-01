@@ -789,6 +789,12 @@ export interface ManagerFlag {
   kind: "escalated" | "cycling" | "build_cap" | "stalled";
   fingerprint: string;
   detail: string;
+  /**
+   * Who acts on it: "worker" when the ticket's own worker handles it (its
+   * advisor triage and self-heal ladder), "manager" for incidents nobody else
+   * owns. Older boards send none; treat that as "manager".
+   */
+  handler?: "worker" | "manager";
 }
 
 /** The board manager's switch, limits and today's spend. */

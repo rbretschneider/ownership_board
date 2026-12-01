@@ -40,6 +40,30 @@ type ManagerFlag struct {
 	Kind        ManagerFlagKind `json:"kind"`
 	Fingerprint string          `json:"fingerprint"`
 	Detail      string          `json:"detail"`
+	// Handler says who acts on the flag: "worker" when the ticket's own worker
+	// already handles it (its advisor triage, self-heal ladder and the board's
+	// retry-split rule), "manager" when nobody else will. The manager loop wakes
+	// only for manager flags (2026-12-01: it ran 70-100 sessions a day handling
+	// cycling tickets in parallel with their workers).
+	Handler FlagHandler `json:"handler"`
+}
+
+// FlagHandler names who acts on a manager flag.
+type FlagHandler string
+
+const (
+	// HandlerManager: an incident nobody else owns; the manager wakes for it.
+	HandlerManager FlagHandler = "manager"
+	// HandlerWorker: the ticket's worker handles it; the manager only watches.
+	HandlerWorker FlagHandler = "worker"
+)
+
+// HandlerOf is who acts on a flag of this kind.
+func HandlerOf(kind ManagerFlagKind) FlagHandler {
+	if kind == FlagCycling || kind == FlagBuildCap {
+		return HandlerWorker
+	}
+	return HandlerManager
 }
 
 // ManagerTicketFacts is what the board knows about one autonomous ticket.
@@ -81,7 +105,8 @@ func ManagerFlags(facts []ManagerTicketFacts, settings BoardSettings, now time.T
 		note := LatestBuildNote(fact.RecentJobs)
 		add := func(kind ManagerFlagKind, key, detail string) {
 			flags = append(flags, ManagerFlag{TicketID: ticket.ID, RepoID: ticket.RepoID, Title: ticket.Title, Stage: ticket.Stage,
-				Kind: kind, Fingerprint: fmt.Sprintf("%s:%d:%s", kind, ticket.ID, key), Detail: WithBuildNote(detail, note)})
+				Kind: kind, Fingerprint: fmt.Sprintf("%s:%d:%s", kind, ticket.ID, key), Detail: WithBuildNote(detail, note),
+				Handler: HandlerOf(kind)})
 		}
 		if ticket.BlockedReason != "" {
 			add(FlagEscalated, "blocked:"+shortHash(ticket.BlockedReason), "blocked: "+clip(ticket.BlockedReason, 400))

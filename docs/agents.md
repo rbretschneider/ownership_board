@@ -299,9 +299,9 @@ at the lowest token cost.
 | Flag | Meaning |
 |---|---|
 | escalated | the ticket is blocked, or has open questions |
-| cycling | the last build-host runs failed the same way, or the PR went back for repair, or review sent it back for fixes, 3 or more times |
-| build_cap | more build passes than the cap (default 5) |
-| stalled | no lease, no build job, and no change for the stall limit (default 120 min), or a build job queued over 2 h or running over 4 h |
+| cycling | the last build-host runs failed the same way, or the PR went back for repair, or review sent it back for fixes, 3 or more times. Handled by the ticket's worker |
+| build_cap | more build passes than the cap (default 5). Handled by the ticket's worker |
+| stalled | no lease, no build job, and no change for the stall limit (default 120 min), or a build job queued over 2 h or running over 4 h. A ticket the board itself holds back (a file overlap, a full autonomous slot) is not stalled |
 | ci_queued | a CI job (or a run no job has started for) waited for a runner longer than `MANAGER_CI_QUEUE_MINUTES` (default 30) |
 | ci_cancelled | the newest run of a workflow on a current head (a ticket's PR or the default branch) was cancelled outside the board, for example evicted by a concurrency group |
 | ci_failed | the newest default-branch or release run of a workflow failed; one flag per red workflow, not per push |
@@ -366,16 +366,28 @@ cannot read logs, list runners, re-run or cancel.
      python3 agent/manager/board_manager.py
    ```
 
-**How it stays cheap:**
+**How it stays cheap: it wakes on incidents, not on a timer.**
+- Every flag carries a `handler`. Two kinds are `worker`: **cycling** and
+  **build_cap**. The ticket's own worker already handles those. It asks an
+  independent advisor model for a diagnosis and options, takes the
+  recommendation, and escalates its own model. From the 6th failed Windows
+  verification its brief says to split the ticket. Everything else is
+  `manager`: escalated and stalled tickets, CI incidents and deployment
+  sensor flags. Nobody else owns those.
 - Every `MANAGER_INTERVAL` (default 600 s) the loop reads the flags, which
-  costs no tokens.
-- It starts a model session only for flags it has not handled yet, one repo
-  at a time, on `MANAGER_MODEL` (default `sonnet`).
-- A flag that comes back after `MANAGER_RETRY_AFTER` (1 h) gets one session on
-  `MANAGER_RETRY_MODEL` (default `opus`). After `MANAGER_MAX_ATTEMPTS` (3) the
-  loop stops spending on it.
+  costs no tokens. With `MANAGER_WAKE_ON=incidents` (the default) it starts a
+  model session only for `manager` flags it has not handled yet, one repo at a
+  time, on `MANAGER_MODEL` (default `sonnet`). `MANAGER_WAKE_ON=all` restores
+  the old behaviour: every flag, plus the periodic board review.
+- An incident that comes back after `MANAGER_RETRY_AFTER` (1 h) gets one more
+  session on `MANAGER_RETRY_MODEL` (default `opus`). After
+  `MANAGER_MAX_ATTEMPTS` (default 2), the loop pages the owner once through
+  `NTFY_URL` and stops spending on that incident.
 - Each session's cost is reported to the board. When the daily budget is
-  spent, the loop waits for the next UTC day.
+  spent, each new incident pages the owner instead of waiting silently for
+  the next UTC day.
+- (2026-12-01) The polling manager ran 70 to 100 sessions a day, mostly on
+  tickets whose workers were already handling them.
 - The session follows `agent/claude/board-manager.md`. A retry is never a
   fix: it must change approach or park the ticket for you.
 

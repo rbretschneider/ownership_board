@@ -138,3 +138,22 @@ func TestBuildFailureSignatureNamesTheFailingTest(t *testing.T) {
 		t.Errorf("host failure signature = %q", got)
 	}
 }
+
+func TestWorkersHandleCyclesAndTheManagerHandlesIncidents(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	sameFailure := "--- first failing case: win-debug/q.xml: mc_ui_tests:Project links: Failed"
+	facts := []ManagerTicketFacts{
+		{Ticket: Ticket{ID: 1, IsAutonomous: true, Stage: StageBuild, UpdatedAt: now.Add(-time.Hour)},
+			Attempts: StageAttempts{Build: 11}, RecentJobs: []BuildJob{failedJob(sameFailure), failedJob(sameFailure)}},
+		{Ticket: Ticket{ID: 2, IsAutonomous: true, Stage: StageBuild, UpdatedAt: now.Add(-3 * time.Hour), BlockedReason: "Needs the owner: x"}},
+	}
+	for _, flag := range ManagerFlags(facts, DefaultBoardSettings(), now) {
+		want := HandlerManager
+		if flag.Kind == FlagCycling || flag.Kind == FlagBuildCap {
+			want = HandlerWorker
+		}
+		if flag.Handler != want {
+			t.Errorf("%s flag on #%d: handler %q, want %q", flag.Kind, flag.TicketID, flag.Handler, want)
+		}
+	}
+}

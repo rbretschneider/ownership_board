@@ -61,6 +61,9 @@ export function ManagerSection() {
     }
   };
 
+  const workerOwned = flags.filter((flag) => flag.handler === "worker");
+  const incidents = flags.filter((flag) => flag.handler !== "worker");
+
   const numberField = (key: keyof Omit<ManagerSettings, "manager_enabled" | "manager_budget_off">, label: string, hint: string, min: number, max: number) =>
     settings && (
       <div className="field">
@@ -90,9 +93,11 @@ export function ManagerSection() {
               <span className="switch__label">Manager on</span>
             </label>
             <p className="muted small">
-              Watches autonomous tickets only. It answers their questions, unblocks or parks them, leaves directions for the
-              next pass and files tightly scoped repair tickets. Product-level answers are logged on the ticket so you can
-              override them. Run it with a token created as Board manager.
+              Wakes only for incidents nobody else owns: a blocked or stalled autonomous ticket, a red default branch, a
+              stuck CI queue or an offline runner. It tries each incident at most twice, then pages you. A ticket that keeps
+              failing the same way is its own worker's job: the worker asks an independent advisor model for a diagnosis,
+              takes the recommendation, and after six failed verifications splits the ticket. Product-level answers are
+              logged on the ticket so you can override them. Run it with a token created as Board manager.
             </p>
           </div>
           {numberField("manager_build_cap", "Build cap", "Flag a ticket once it has more build passes than this.", 1, 50)}
@@ -104,7 +109,10 @@ export function ManagerSection() {
               <span className="switch__track" aria-hidden="true" />
               <span className="switch__label">Daily budget</span>
             </label>
-            <p className="muted small">Off: the manager always runs its sessions, with no daily cap. Spend is still counted below.</p>
+            <p className="muted small">
+              Off: the manager always runs its sessions, with no daily cap. Spend is still counted below. On: once the day's
+              budget is spent, each new incident pages you instead of waiting silently for tomorrow.
+            </p>
           </div>
           {!settings.manager_budget_off &&
             numberField("manager_daily_budget_usd", "Daily budget (USD)", "Model spend allowed per UTC day. 0 means flags only, no model sessions.", 0, 500)}
@@ -115,16 +123,14 @@ export function ManagerSection() {
                 : `Today: $${status.today.cost_usd.toFixed(2)} in ${status.today.sessions} session(s); $${Math.max(0, status.remaining_usd).toFixed(2)} left.`}
             </p>
           )}
-          <h3 className="settings-section__subtitle">{flags.length === 0 ? "No tickets need the manager" : "Needs the manager now"}</h3>
-          {flags.length > 0 && (
-            <ul className="manager-flags">
-              {flags.map((flag) => (
-                <li key={flag.fingerprint}>
-                  <a href={`#/t/${flag.ticket_id}`}>{`#${flag.ticket_id}`}</a>
-                  {` ${FLAG_LABELS[flag.kind]}: ${flag.detail}`}
-                </li>
-              ))}
-            </ul>
+          <h3 className="settings-section__subtitle">{incidents.length === 0 ? "No incidents for the manager" : "Incidents the manager wakes for"}</h3>
+          {incidents.length > 0 && <FlagList flags={incidents} />}
+          {workerOwned.length > 0 && (
+            <>
+              <h3 className="settings-section__subtitle">Handled by the ticket's worker</h3>
+              <p className="muted small">The worker's advisor and self-heal ladder act on these; the manager does not spend on them.</p>
+              <FlagList flags={workerOwned} />
+            </>
           )}
           <h3 className="settings-section__subtitle">Recent sessions</h3>
           {sessions.length === 0 && <p className="muted small">No manager sessions yet.</p>}
@@ -140,6 +146,19 @@ export function ManagerSection() {
         </>
       )}
     </section>
+  );
+}
+
+function FlagList({ flags }: { flags: ManagerFlag[] }) {
+  return (
+    <ul className="manager-flags">
+      {flags.map((flag) => (
+        <li key={flag.fingerprint}>
+          {flag.ticket_id > 0 ? <a href={`#/t/${flag.ticket_id}`}>{`#${flag.ticket_id}`}</a> : <span>{flag.title || "Repo"}</span>}
+          {` ${FLAG_LABELS[flag.kind] ?? flag.kind}: ${flag.detail}`}
+        </li>
+      ))}
+    </ul>
   );
 }
 

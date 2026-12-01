@@ -76,8 +76,10 @@ class DueFlagsTests(unittest.TestCase):
             m.SENSORS = original
 
     def test_the_board_review_runs_on_its_own_timer(self):
-        original = m.REVIEW_INTERVAL
+        # Only in the old wake-on-everything mode; incident mode has no review.
+        original, original_mode = m.REVIEW_INTERVAL, m.WAKE_ON
         try:
+            m.WAKE_ON = 'all'
             m.REVIEW_INTERVAL = 0
             self.assertFalse(m.review_due({}, 10**9))
             m.REVIEW_INTERVAL = 3600
@@ -85,7 +87,7 @@ class DueFlagsTests(unittest.TestCase):
             self.assertFalse(m.review_due({m.REVIEW_KEY: {'last': 10**9 - 60}}, 10**9))
             self.assertTrue(m.review_due({m.REVIEW_KEY: {'last': 10**9 - 3600}}, 10**9))
         finally:
-            m.REVIEW_INTERVAL = original
+            m.REVIEW_INTERVAL, m.WAKE_ON = original, original_mode
 
     def test_the_review_prompt_covers_the_whole_board(self):
         prompt = m.build_prompt(0, [], 5.0, local_runbook='', review=True)
@@ -256,3 +258,34 @@ class OwnerRepeatTests(unittest.TestCase):
 
     def test_a_summary_without_an_owner_section_is_kept(self):
         self.assertEqual(m.dedupe_owner('MANAGER SUMMARY\nHEADLINE: x', {}, 0), 'MANAGER SUMMARY\nHEADLINE: x')
+
+
+class IncidentModeTests(unittest.TestCase):
+    """2026-12-01: the manager wakes only for incidents and pages instead of going quiet."""
+
+    def flag(self, fingerprint, kind='stalled', handler='manager'):
+        return {'fingerprint': fingerprint, 'ticket_id': 1, 'repo_id': 2, 'kind': kind, 'title': 't',
+                'stage': 'build', 'detail': 'd', 'handler': handler}
+
+    def test_worker_flags_never_wake_the_manager(self):
+        self.assertTrue(m.wakes_manager(self.flag('a')))
+        self.assertFalse(m.wakes_manager(self.flag('b', kind='cycling', handler='worker')))
+        older_board = self.flag('c')
+        del older_board['handler']
+        self.assertTrue(m.wakes_manager(older_board))
+
+    def test_spent_attempts_page_once(self):
+        state = {'a': {'attempts': m.MAX_ATTEMPTS, 'last': 0}, 'b': {'attempts': 1, 'last': 0}}
+        self.assertEqual([f['fingerprint'] for f in m.to_page([self.flag('a'), self.flag('b')], state)], ['a'])
+        state['a']['paged'] = True
+        self.assertEqual(m.to_page([self.flag('a')], state), [])
+
+    def test_a_spent_budget_pages_new_incidents_instead_of_waiting(self):
+        self.assertEqual(m.to_page([self.flag('new')], {}), [])
+        self.assertEqual([f['fingerprint'] for f in m.to_page([self.flag('new')], {}, budget_blocked=True)], ['new'])
+        worker = self.flag('w', kind='cycling', handler='worker')
+        self.assertEqual(m.to_page([worker], {}, budget_blocked=True), [])
+
+    def test_no_board_review_in_incident_mode(self):
+        self.assertEqual(m.WAKE_ON, 'incidents')
+        self.assertFalse(m.review_due({}, 10**9))
