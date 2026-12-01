@@ -73,6 +73,7 @@ var actionInstructions = map[domain.WorkAction]string{
 	domain.ActionDesign: `You are acting as the architect. The ticket is In Progress and leased to you. Write the technical design for building the spec in this repository; do not write the code yet.
 
 - Read the repository first. Cover: the approach, the components and files that change, data and API changes, the tests to write first and the CI job that will run them, risks, and the order of work.
+- Shared files you only add to (a registry, catalog, message list, test list or a shared test file you only add cases to) go on their own line with the words "append-only" next to the path. When two designs both mark a file append-only, the board lets the builds run in parallel instead of holding one back, and the merge keeps both sides. Mark only true appends: changing or removing existing lines is not append-only.
 - Keep it short: about one page (under 6,000 characters; a "Build tier: small" spec needs under 2,500). Name files and tests; do not restate the spec or paste code. save_design refuses a design over 12,000 characters or one that changes more than 12 production files: such a ticket is several stories, so split it.
 - If you were sent back with requested changes, the newest comments say what to change.
 - Record significant choices with record_decision. Ask questions if a choice is the owner's to make.

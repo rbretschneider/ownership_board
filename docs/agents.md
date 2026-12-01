@@ -644,6 +644,15 @@ Other shared source files continue to hold unstarted builds while an overlapping
 build is under way. Built-in exclusions and automatic shared-file detection
 continue to apply.
 
+**Append-only files need no list.** A design can mark a shared file it only
+adds to (a registry, catalog, test list, or a shared test file it only adds
+cases to) by putting "append-only" on the same line as the path. When the
+held build's design and the started build's design both mark a file
+append-only, that file does not hold the build back. Both sides' appends are
+kept when the branch merges the default branch. Design briefs ask for the
+mark, so the agent that reads the code makes the call instead of the owner
+keeping a list. Changing or removing existing lines is not append-only.
+
 Enter one repository-relative path or glob per line, using forward slashes.
 Matching is case-sensitive against the entire path: each slash-separated segment
 uses Go `path.Match` syntax (`*`, `?`, and character classes). A star never crosses

@@ -285,3 +285,36 @@ func TestABugIsNotHeldBackByBuildsSharingItsFiles(t *testing.T) {
 		t.Fatalf("claimed #%d, want the bug #%d past the overlap hold", w.Ticket.Ticket.ID, bug)
 	}
 }
+
+func TestFilesBothDesignsOnlyAppendToDoNotHoldABuild(t *testing.T) {
+	for _, tc := range []struct {
+		name, firstDesign, secondDesign string
+		held                            bool
+	}{
+		{"both append-only", "Add a case to tests/ui/DressUpTests.cpp (append-only)", "tests/ui/DressUpTests.cpp: append-only, one new case", false},
+		{"only one append-only", "Add a case to tests/ui/DressUpTests.cpp (append-only)", "Rework tests/ui/DressUpTests.cpp fixtures", true},
+		{"append-only plus another shared file", "tests/ui/DressUpTests.cpp append-only\nsrc/core/Engine.cpp", "tests/ui/DressUpTests.cpp append-only\nsrc/core/Engine.cpp", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			repo := f.repo("example/app")
+			a, b := f.ticket("first", repo.ID), f.ticket("second", repo.ID)
+			f.toReady(a)
+			f.toReady(b)
+			f.toBuildWith(b, tc.secondDesign)
+			f.toBuildWith(a, tc.firstDesign)
+			if w := f.mustClaim(agent, app.ClaimInput{}); w.Ticket.Ticket.ID != a {
+				t.Fatal(w)
+			}
+			branch := "ob/first"
+			if _, err := f.board.Edit(f.ctx, agent, a, domain.TicketEdit{Branch: &branch}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.held {
+				f.requireNoClaim(other, "shared source")
+			} else if w := f.mustClaim(other, app.ClaimInput{}); w.Ticket.Ticket.ID != b {
+				t.Fatal(w)
+			}
+		})
+	}
+}
