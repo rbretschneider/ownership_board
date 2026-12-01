@@ -91,6 +91,11 @@ func (t *Ticket) SaveDesign(design string, isSubmit bool, gates Gates, openQuest
 	if t.Design == "" {
 		return "", Invalidf("ticket %d needs a design before it can be submitted", t.ID)
 	}
+	if !t.IsHealthCheck {
+		if err := CheckDesignSize(t.Design); err != nil {
+			return "", err
+		}
+	}
 	if gates.Design {
 		return StageDesignReview, nil
 	}

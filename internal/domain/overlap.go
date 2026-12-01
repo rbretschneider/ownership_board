@@ -47,6 +47,29 @@ func DesignFiles(design string, overlapIgnore ...string) map[string]bool {
 	return files
 }
 
+// appendOnlyMark is how a design says it only adds entries to a file (a
+// registry, catalog, test list or shared test file) without changing what is
+// there. Two builds that both only append to a file merge it mechanically, so
+// that file does not hold either back (2026-12-01, Ryan: an owner-kept ignore
+// list is a bottleneck for autonomous work; the model writing the design can
+// see this itself).
+var appendOnlyMark = regexp.MustCompile(`(?i)append[- ]only`)
+
+// AppendOnlyFiles returns the files a design marks append-only: the paths on
+// any line that also says "append-only".
+func AppendOnlyFiles(design string) map[string]bool {
+	files := map[string]bool{}
+	for _, line := range strings.Split(design, "\n") {
+		if !appendOnlyMark.MatchString(line) {
+			continue
+		}
+		for file := range DesignFiles(line) {
+			files[file] = true
+		}
+	}
+	return files
+}
+
 func hasAnyPrefix(value string, prefixes []string) bool {
 	for _, prefix := range prefixes {
 		if strings.HasPrefix(value, prefix) {

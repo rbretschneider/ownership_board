@@ -315,6 +315,7 @@ func heldByOverlap(ctx context.Context, repos Repos, ticket domain.Ticket) (bool
 	if len(mine) == 0 {
 		return false, nil
 	}
+	mineAppend := domain.AppendOnlyFiles(ticket.Design)
 	all, err := repos.Tickets().List(ctx, TicketFilter{IsScoped: true, RepoIDs: []int64{ticket.RepoID}})
 	if err != nil {
 		return false, err
@@ -332,7 +333,15 @@ func heldByOverlap(ctx context.Context, repos Repos, ticket domain.Ticket) (bool
 		}
 		started := (other.Stage == domain.StageBuild && other.Branch != "") || other.Stage == domain.StagePR
 		if started || waitsAhead(other, ticket) {
-			underWay[other.ID] = files
+			// A file both designs only append to merges mechanically: not an overlap.
+			blocking := map[string]bool{}
+			theirAppends := domain.AppendOnlyFiles(other.Design)
+			for file := range files {
+				if !(mineAppend[file] && theirAppends[file]) {
+					blocking[file] = true
+				}
+			}
+			underWay[other.ID] = blocking
 		}
 	}
 	hubs := domain.HubFiles(designs)

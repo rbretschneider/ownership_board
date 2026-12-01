@@ -486,3 +486,23 @@ func TestTheInFlightCapDoesNotHoldBackAnAutonomousBug(t *testing.T) {
 	third := domain.Actor{Kind: domain.ActorAgent, ID: 9, Name: "loop-c"}
 	f.requireNoClaim(third, "the second autonomous story while the cap is full")
 }
+
+func TestAPipelineStoryDoesNotWaitForAnAutonomousSlot(t *testing.T) {
+	f := newFixture(t)
+	api := f.repo("acme/api")
+	first := f.mustCreateAutonomous(api.ID)
+	feature := f.mustCreateAutonomous(api.ID)
+	draft := autonomousDraft(api.ID)
+	draft.Spec = "Run the repeat gates only in full verification: `.ownership/windows_verify.ps1`.\n\nBuild tier: small"
+	detail, err := f.board.CreateAutonomous(f.ctx, delegate, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipeline := detail.Ticket.ID
+	if work := f.mustClaim(agent, app.ClaimInput{}); work.Ticket.Ticket.ID != first {
+		t.Fatalf("claimed #%d, want #%d", work.Ticket.Ticket.ID, first)
+	}
+	if work := f.mustClaim(other, app.ClaimInput{}); work.Ticket.Ticket.ID != pipeline {
+		t.Fatalf("claimed #%d with the slot full, want the pipeline story #%d ahead of feature #%d", work.Ticket.Ticket.ID, pipeline, feature)
+	}
+}

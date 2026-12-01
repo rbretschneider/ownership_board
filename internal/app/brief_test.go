@@ -146,3 +146,19 @@ func TestRepoOverlapIgnoreBrief(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSixthWindowsFailureAsksForANarrowingSplit(t *testing.T) {
+	input := app.BriefInput{Action: domain.ActionImplement, Detail: app.TicketDetail{TicketSummary: app.TicketSummary{
+		Ticket: domain.Ticket{IsAutonomous: true}, Attempts: domain.StageAttempts{TestFailures: app.RetrySplitFailures - 1}}}}
+	if strings.Contains(app.RenderBrief(input), "Retry limit reached") {
+		t.Fatal("retry limit before the limit")
+	}
+	input.Detail.Attempts.TestFailures = app.RetrySplitFailures
+	if brief := app.RenderBrief(input); !strings.Contains(brief, "Retry limit reached") || !strings.Contains(brief, "keep_spec") {
+		t.Fatal("no retry limit at the limit")
+	}
+	input.Action = domain.ActionDesign
+	if strings.Contains(app.RenderBrief(input), "Retry limit reached") {
+		t.Fatal("retry limit outside a build")
+	}
+}
