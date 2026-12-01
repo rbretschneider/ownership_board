@@ -506,3 +506,36 @@ func TestAPipelineStoryDoesNotWaitForAnAutonomousSlot(t *testing.T) {
 		t.Fatalf("claimed #%d with the slot full, want the pipeline story #%d ahead of feature #%d", work.Ticket.Ticket.ID, pipeline, feature)
 	}
 }
+
+func TestADelegateRelinksAnAutonomousTicketsPRAfterARepoMoves(t *testing.T) {
+	f := newFixture(t)
+	repo := f.syncedRepo("acme/api", "https://git.example.com/acme/api", true)
+	id := f.mustCreateAutonomous(repo.ID)
+	f.mustClaim(agent, app.ClaimInput{})
+	if _, err := f.board.SaveDesign(f.ctx, agent, id, app.SaveTextInput{Text: "The plan.", IsSubmit: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.mustClaim(agent, app.ClaimInput{})
+	old := "https://git.example.com/acme/api/pulls/9"
+	if _, err := f.board.Edit(f.ctx, agent, id, domain.TicketEdit{PRURL: &old}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.board.Move(f.ctx, agent, id, app.MoveInput{Lane: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+	f.requireStage(id, domain.StagePR)
+	moved := "https://git.example.com/acme/api/pulls/12"
+	if _, err := f.board.Edit(f.ctx, other, id, domain.TicketEdit{PRURL: &moved}); err == nil {
+		t.Fatal("an ordinary agent relinked a PR it does not hold")
+	}
+	if _, err := f.board.Edit(f.ctx, delegate, id, domain.TicketEdit{PRURL: &moved}); err != nil {
+		t.Fatalf("delegate relink: %v", err)
+	}
+	if got := f.detail(id).Ticket.PRURL; got != moved {
+		t.Fatalf("pr_url = %q", got)
+	}
+	title := "renamed"
+	if _, err := f.board.Edit(f.ctx, delegate, id, domain.TicketEdit{Title: &title}); err == nil {
+		t.Fatal("a delegate renamed a ticket in its PR stage")
+	}
+}

@@ -265,6 +265,23 @@ func requireFilingRoom(ctx context.Context, repos Repos, actor domain.Actor, now
 	return nil
 }
 
+// delegateRelinksPR lets the owner's delegate agent repoint an autonomous ticket's
+// pull request and branch while it builds or waits in its PR stage: after a repo moves
+// hosts, every open PR is re-opened on the new host and its tickets relinked
+// (2026-12-01, MakerCAD to Forgejo). Only those two fields; everything else keeps the
+// ordinary agent rules.
+func delegateRelinksPR(actor domain.Actor, ticket domain.Ticket, changed []string) bool {
+	if !actor.IsDelegate || !ticket.IsAutonomous || (ticket.Stage != domain.StageBuild && ticket.Stage != domain.StagePR) {
+		return false
+	}
+	for _, field := range changed {
+		if field != "pr_url" && field != "branch" {
+			return false
+		}
+	}
+	return len(changed) > 0
+}
+
 // Edit changes a ticket's descriptive fields.
 func (s *BoardService) Edit(ctx context.Context, actor domain.Actor, id int64, edit domain.TicketEdit) (TicketDetail, error) {
 	if err := rejectHiddenFromAgent(actor, editText(edit)); err != nil {
@@ -280,7 +297,7 @@ func (s *BoardService) Edit(ctx context.Context, actor domain.Actor, id int64, e
 		if err != nil || len(changed) == 0 {
 			return nil, err
 		}
-		if actor.IsAgent() {
+		if actor.IsAgent() && !delegateRelinksPR(actor, *ticket, changed) {
 			if err := ticket.AgentMayEdit(changed); err != nil {
 				return nil, err
 			}
