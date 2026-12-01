@@ -1,6 +1,6 @@
 name: agent-macos
 
-# The build host agent on macOS. Runs only when the agent or this workflow changes:
+# The build host agent on macOS. Runs only when agent/build_host changes:
 # GitHub's hosted macOS queue went 15 min without a runner on every run on 2026-11-30
 # and 2026-12-01, failing board PRs that never touched agent/build_host. Run it by hand
 # (workflow_dispatch) after changing this file.
