@@ -211,7 +211,7 @@ func (s ciSensor) ticketOn(branch string) *Ticket {
 func (s ciSensor) flag(kind ManagerFlagKind, ticket *Ticket, key, detail string) ManagerFlag {
 	repo := s.facts.Repo
 	flag := ManagerFlag{RepoID: repo.ID, Title: repo.FullName, Kind: kind, Detail: detail,
-		Fingerprint: fmt.Sprintf("%s:r%d:%s", kind, repo.ID, key)}
+		Fingerprint: fmt.Sprintf("%s:r%d:%s", kind, repo.ID, key), Handler: HandlerManager}
 	if ticket != nil {
 		flag.TicketID, flag.Title, flag.Stage = ticket.ID, ticket.Title, ticket.Stage
 		for _, facts := range s.facts.Tickets {

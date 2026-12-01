@@ -49,7 +49,17 @@ URL = os.environ.get('OWNERSHIP_URL', '').rstrip('/')
 TOKEN = os.environ.get('OWNERSHIP_TOKEN', '')
 INTERVAL = int(os.environ.get('MANAGER_INTERVAL', '600'))
 RETRY_AFTER = int(os.environ.get('MANAGER_RETRY_AFTER', '3600'))
-MAX_ATTEMPTS = int(os.environ.get('MANAGER_MAX_ATTEMPTS', '3'))
+MAX_ATTEMPTS = int(os.environ.get('MANAGER_MAX_ATTEMPTS', '2'))
+# What wakes a session (2026-12-01; the polling manager ran 70-100 sessions a day):
+# "incidents" (default) = only flags the board hands the manager (handler "manager":
+# blocked or stalled tickets, CI incidents, deployment sensors). Flags a ticket's own
+# worker handles (handler "worker": cycling, over the build cap) are left to the
+# worker's advisor triage and self-heal ladder. "all" = the old behaviour, every flag
+# plus the periodic board review.
+WAKE_ON = os.environ.get('MANAGER_WAKE_ON', 'incidents')
+# Where an incident the manager could not fix, or could not afford, is paged (ntfy topic URL).
+# An exhausted attempt count or a spent budget pages instead of going quiet.
+NTFY_URL = os.environ.get('NTFY_URL', '')
 # An owner block is rechecked rarely: its cause may be fixed elsewhere (a merged
 # repair), and the runbook lets the manager lift it once that is verified.
 OWNER_RECHECK_AFTER = int(os.environ.get('MANAGER_OWNER_RECHECK_AFTER', str(6 * 3600)))
@@ -151,6 +161,42 @@ def due_flags(flags, state, now):
             continue
         due.append(dict(flag, attempts=attempts))
     return due
+
+
+def wakes_manager(flag):
+    """Whether this flag may start a manager session: in incidents mode only flags the
+    board hands the manager (an older board sends no handler: treat it as the manager's)."""
+    return WAKE_ON == 'all' or flag.get('handler', 'manager') != 'worker'
+
+
+def to_page(flags, state, budget_blocked=False):
+    """Incidents to page the owner about now, each once: attempts spent without the flag
+    clearing, or (budget_blocked) a session the daily budget would not allow. Owner-held
+    tickets are already the owner's and are not paged again."""
+    out = []
+    for flag in flags:
+        if not wakes_manager(flag) or owner_held(flag) or repairing(flag):
+            continue
+        entry = state.get(flag['fingerprint'], {})
+        if entry.get('paged'):
+            continue
+        if entry.get('attempts', 0) >= max_attempts(flag) or (budget_blocked and not entry.get('attempts')):
+            out.append(flag)
+    return out
+
+
+def page(flag, reason):
+    """Posts one incident to the owner's ntfy topic. Never fails the loop."""
+    where = f"#{flag['ticket_id']} " if flag.get('ticket_id') else ''
+    log(f'paging the owner: {where}{flag["kind"]}: {reason}')
+    if not NTFY_URL:
+        return
+    try:
+        request = urllib.request.Request(NTFY_URL, data=f"{where}{flag.get('title', '')}: {flag['detail']}\n{reason}"[:3000].encode(),
+                                         headers={'Title': f'Board needs you: {where}{flag["kind"]}', 'Priority': 'high', 'Tags': 'warning'})
+        urllib.request.urlopen(request, timeout=10).read()
+    except Exception as error:  # noqa: BLE001 - paging is best effort
+        log(f'page failed: {type(error).__name__}: {error}')
 
 
 def session_summary(result_text):
@@ -392,8 +438,10 @@ def build_prompt(repo_id, flags, budget_left, local_runbook=None, review=False, 
 
 
 def review_due(state, now):
-    """True when the board review is on (MANAGER_REVIEW_INTERVAL > 0) and due."""
-    return REVIEW_INTERVAL > 0 and now - state.get(REVIEW_KEY, {}).get('last', 0) >= REVIEW_INTERVAL
+    """True when the board review is on (MANAGER_REVIEW_INTERVAL > 0, wake-on "all") and due.
+    In incidents mode nothing reads the whole board on a timer; the daily digest has no model."""
+    return (WAKE_ON == 'all' and REVIEW_INTERVAL > 0
+            and now - state.get(REVIEW_KEY, {}).get('last', 0) >= REVIEW_INTERVAL)
 
 
 def run_session(repo_id, flags, budget_left, review=False, told=()):
@@ -427,7 +475,8 @@ def main():
         access = build_host_ssh.build_host_access()
     except build_host_ssh.AccessError as error:
         sys.exit(f'build-host ssh settings: {error}')
-    log(f'board manager online: every {INTERVAL}s, {MODEL} then {RETRY_MODEL}, max {MAX_ATTEMPTS} attempts per flag; '
+    log(f'board manager online: every {INTERVAL}s, wakes on {WAKE_ON}, {MODEL} then {RETRY_MODEL}, '
+        f'max {MAX_ATTEMPTS} attempts per incident then a page ({"ntfy" if NTFY_URL else "log only"}); '
         f'CI sensors {"on" if CI_SENSORS else "off"}; build-host repair {"on" if access else "off"}')
     if access and build_host_ssh.is_admin(access):
         log(f'warning: build-host repair logs in as {access["user"]}; prefer a limited build account')
@@ -444,15 +493,21 @@ def main():
             # Keys starting with "_" are the loop's own bookkeeping (the review timer).
             current = {f['fingerprint'] for f in flags}
             state = {k: v for k, v in state.items() if k in current or k.startswith('_')}
-            due = due_flags(flags, state, now)
+            incidents = [f for f in flags if wakes_manager(f)]
+            due = due_flags(incidents, state, now)
             by_repo = {}
             for flag in due:
                 by_repo.setdefault(flag.get('repo_id') or 0, []).append(flag)
             spend = can_spend(status)
             remaining = None if status.get('budget_off') else status['remaining_usd']
+            for flag in to_page(incidents, state, budget_blocked=not spend and bool(due)):
+                page(flag, 'The manager tried twice without clearing it.' if state.get(flag['fingerprint'], {}).get('attempts')
+                     else "The manager's daily budget is spent, so no session will look at it today.")
+                state.setdefault(flag['fingerprint'], {'attempts': 0})['paged'] = True
+            save_state(state)
             for repo_id, repo_flags in sorted(by_repo.items()):
                 if not spend:
-                    log(f'daily budget spent; {sum(len(v) for v in by_repo.values())} flag(s) wait for tomorrow')
+                    log(f'daily budget spent; {sum(len(v) for v in by_repo.values())} incident(s) paged instead')
                     break
                 for flag in repo_flags:
                     entry = state.setdefault(flag['fingerprint'], {'attempts': 0})

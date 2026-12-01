@@ -32,3 +32,21 @@ it("shows today's spend and the flagged tickets, and turns the manager on", asyn
   expect(editSettings).toHaveBeenLastCalledWith({manager_enabled: true});
  } finally {await act(async () => root.unmount()); host.remove();}
 });
+
+it("lists incidents apart from the flags the tickets' workers handle", async () => {
+ const api = {settings: vi.fn().mockResolvedValue(base), editSettings: vi.fn(), managerStatus: vi.fn().mockResolvedValue(status),
+  managerSessions: vi.fn().mockResolvedValue({sessions: []}),
+  managerFlags: vi.fn().mockResolvedValue({flags: [
+   {ticket_id: 49, repo_id: 31, title: "Parameters", stage: "build", kind: "cycling", fingerprint: "cycling:49:x", detail: "same failure twice", handler: "worker"},
+   {ticket_id: 50, repo_id: 31, title: "Snap", stage: "build", kind: "stalled", fingerprint: "stalled:50:x", detail: "no movement for 3h", handler: "manager"}]})};
+ const host = document.createElement("div"); document.body.append(host);
+ const root = createRoot(host);
+ await act(async () => root.render(<ApiContext value={api as unknown as BoardApi}><ToastProvider><ManagerSection /></ToastProvider></ApiContext>));
+ try {
+  const text = host.textContent ?? "";
+  expect(text).toContain("Incidents the manager wakes for");
+  expect(text).toContain("Handled by the ticket's worker");
+  expect(text.indexOf("#50 Stalled")).toBeLessThan(text.indexOf("Handled by the ticket's worker"));
+  expect(text.indexOf("#49 Cycling")).toBeGreaterThan(text.indexOf("Handled by the ticket's worker"));
+ } finally {await act(async () => root.unmount()); host.remove();}
+});
