@@ -36,6 +36,14 @@ func TestReviewSettingsDefaultToAFreshAdversarialReviewByAnotherModel(t *testing
 		t.Fatalf("codex_only stored as %q, err %v", settings.ReviewBy, err)
 	}
 
+	anyModel := domain.ReviewByAnyModel
+	if _, err := f.board.UpdateSettings(f.ctx, owner, domain.SettingsEdit{ReviewBy: &anyModel}); err != nil {
+		t.Fatalf("any_model: %v", err)
+	}
+	if settings, err = f.board.Settings(f.ctx); err != nil || settings.ReviewBy != domain.ReviewByAnyModel {
+		t.Fatalf("any_model stored as %q, err %v", settings.ReviewBy, err)
+	}
+
 	bad := domain.ReviewBy("gemini")
 	_, err = f.board.UpdateSettings(f.ctx, owner, domain.SettingsEdit{ReviewBy: &bad})
 	requireErrorKind(t, err, domain.KindInvalid)

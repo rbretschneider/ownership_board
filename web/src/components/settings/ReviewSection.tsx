@@ -11,6 +11,7 @@ type ReviewSettings = Pick<BoardSettings, "review_by" | "review_fresh_context" |
 export const REVIEWERS: readonly { value: ReviewBy; label: string }[] = [
   { value: "other_model", label: "Any model except the engineer's" },
   { value: "same_model", label: "Same model as the engineer" },
+  { value: "any_model", label: "Any model with usage left" },
   { value: "claude", label: "Claude account" },
   { value: "codex", label: "Codex account" },
   { value: "codex_only", label: "Codex only (never Claude)" },
@@ -67,7 +68,7 @@ export function ReviewSection() {
               {REVIEWERS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
             <p className="field__hint" id={`${id}-by-hint`}>
-              {"Any model except the engineer's prefers the other account and uses a different model on the same account when the other one is out of weekly usage. A pinned account that is out of usage falls back the same way."}
+              {"Any model except the engineer's prefers the other account and uses a different model on the same account when the other one is out of weekly usage. Same model reviews with the engineer's own model; Any model with usage left uses the engineer's model when its account has room, else whichever account does. With those two, keep Clear of context and Adversarial on: they supply the independence. A pinned account that is out of usage falls back to another."}
             </p>
           </div>
           <div className="field">

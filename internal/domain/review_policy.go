@@ -11,8 +11,13 @@ const (
 	// than the one that did the work, preferring the other provider when it
 	// has usage left.
 	ReviewByOtherModel ReviewBy = "other_model"
-	// ReviewBySameModel reviews with the model that did the work.
+	// ReviewBySameModel reviews with the model that did the work; the fresh-context
+	// and adversarial switches supply the independence.
 	ReviewBySameModel ReviewBy = "same_model"
+	// ReviewByAnyModel reviews with whichever account has weekly usage left, the
+	// engineer's own model first (2026-12-01, Ryan: a fresh-context adversarial
+	// review is as good as another model's, so use whatever is free).
+	ReviewByAnyModel ReviewBy = "any_model"
 	// ReviewByClaude and ReviewByCodex pin the review to one account.
 	ReviewByClaude ReviewBy = "claude"
 	ReviewByCodex  ReviewBy = "codex"
@@ -22,7 +27,7 @@ const (
 )
 
 // ReviewByChoices lists the options in the order Settings shows them.
-var ReviewByChoices = []ReviewBy{ReviewByOtherModel, ReviewBySameModel, ReviewByClaude, ReviewByCodex, ReviewByCodexOnly}
+var ReviewByChoices = []ReviewBy{ReviewByOtherModel, ReviewBySameModel, ReviewByAnyModel, ReviewByClaude, ReviewByCodex, ReviewByCodexOnly}
 
 // ParseReviewBy reads a stored or submitted reviewer choice.
 func ParseReviewBy(raw string) (ReviewBy, error) {
@@ -32,7 +37,7 @@ func ParseReviewBy(raw string) (ReviewBy, error) {
 			return value, nil
 		}
 	}
-	return "", Invalidf("review_by must be one of other_model, same_model, claude, codex or codex_only")
+	return "", Invalidf("review_by must be one of other_model, same_model, any_model, claude, codex or codex_only")
 }
 
 // ReviewBlocking is the lowest review finding priority that stops a
