@@ -174,8 +174,16 @@ func ticketValues(t domain.Ticket) []any {
 func filterClause(filter app.TicketFilter) (string, []any) {
 	clause, args := scopeClause(filter)
 	if filter.ExcludeAutonomous {
-		// Bugs repair main, which held-back stories need before they can merge.
-		clause += " AND (is_autonomous = 0 OR kind = 'bug')"
+		// Bugs repair main, which held-back stories need before they can merge, and
+		// pipeline stories (CI, verification) speed up every other ticket, so neither
+		// waits for an autonomous slot (2026-12-01: #326, a 20-minute verification
+		// speed-up, waited 12 h behind feature work).
+		clause += " AND (is_autonomous = 0 OR kind = 'bug'"
+		for _, prefix := range domain.PipelinePathPrefixes {
+			clause += " OR instr(spec, ?) > 0"
+			args = append(args, "`"+prefix)
+		}
+		clause += ")"
 	}
 	if filter.ExcludeBuildingOnHost {
 		clause += " AND id NOT IN (SELECT ticket_id FROM build_jobs WHERE kind='commit' AND status IN ('queued','running'))"

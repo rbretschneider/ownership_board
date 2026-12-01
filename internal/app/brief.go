@@ -73,6 +73,7 @@ var actionInstructions = map[domain.WorkAction]string{
 	domain.ActionDesign: `You are acting as the architect. The ticket is In Progress and leased to you. Write the technical design for building the spec in this repository; do not write the code yet.
 
 - Read the repository first. Cover: the approach, the components and files that change, data and API changes, the tests to write first and the CI job that will run them, risks, and the order of work.
+- Keep it short: about one page (under 6,000 characters; a "Build tier: small" spec needs under 2,500). Name files and tests; do not restate the spec or paste code. save_design refuses a design over 12,000 characters or one that changes more than 12 production files: such a ticket is several stories, so split it.
 - If you were sent back with requested changes, the newest comments say what to change.
 - Record significant choices with record_decision. Ask questions if a choice is the owner's to make.
 - Call save_design with submit: true when the design is complete. The board then waits for the owner to approve it, or starts the build when this repo needs no approval.
@@ -272,6 +273,15 @@ const storySplitRule = `- Too big: do not spec, design or build it as one story.
 // its core instead of throwing the work away.
 const storyNarrowRule = `- This ticket may already be part built. Then keep the core: call split_ticket with keep_spec (this ticket's narrowed spec: the criteria the existing work covers, with their tests) and move whole remaining features into children, which wait for this ticket. Carry on with the narrowed spec only. Never move a test out while the code it tests stays here.`
 
+// RetrySplitFailures is how many failed Windows verifications a ticket may have
+// before its next build pass must narrow it instead of repairing again
+// (2026-12-01: #168, #207, #250 and #288 each needed 21 or 22 runs; every
+// repair moved the commit and paid for another hour-long verification).
+const RetrySplitFailures = 6
+
+const retrySplitRule = `
+- **Retry limit reached: this ticket's Windows verification has failed %d times.** Do not attempt another repair of the whole change. First call split_ticket with keep_spec: keep here only the criteria (with their tests) that the current commits already make pass, and move the rest into child stories that wait for this ticket. Then make the narrowed ticket pass.`
+
 // storySizeRule is the "Story size" section for refining, designing and
 // building, or "" for other actions and for scheduled reviews, which bound
 // their own size.
@@ -287,6 +297,9 @@ func storySizeRule(input BriefInput) string {
 		rule := storySizeLimits + " Judge the size again now that you have read the code.\n\n" + storySplitRule
 		if ticket.IsAutonomous {
 			rule += "\n" + storyNarrowRule
+		}
+		if input.Action == domain.ActionImplement && input.Detail.Attempts.TestFailures >= RetrySplitFailures {
+			rule += fmt.Sprintf(retrySplitRule, input.Detail.Attempts.TestFailures)
 		}
 		return rule
 	default:

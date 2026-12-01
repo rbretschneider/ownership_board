@@ -265,6 +265,10 @@ request, and the PR is your only review.
    that many are, `claim_work` hands out no other autonomous ticket from
    Ready; ordinary work, and autonomous tickets already in design or build,
    are still handed out. A blocked autonomous ticket in build still counts.
+   Two kinds of autonomous ticket never wait for a slot. Bugs repair the
+   default branch. Pipeline stories are stories whose spec names, in
+   backticks, a path under `.ownership/`, `.github/workflows/`,
+   `.forgejo/workflows/` or `tools/ci/`; they speed up every other ticket.
    File a whole series at once and link it with `depends_on`: the tickets
    wait in Ready and start in order.
 5. **What the loop does.** `board-loop` adds a GPT review of the design
@@ -446,6 +450,19 @@ bumps a schema or format plus a feature on it. When unsure, it is too big.
 Every brief for refining, designing and building repeats these limits in a
 "Story size" section, so any worker, whatever its prompt, judges size the
 same way.
+
+The board also enforces size in two places:
+
+- **Design size.** `save_design` with `submit: true` refuses a design over
+  12,000 characters, or one that names more than 12 production files (test,
+  fixture and docs paths don't count). The error tells the agent to cut the
+  design down or split the ticket. Design briefs ask for about one page
+  (under 6,000 characters, or 2,500 for a `Build tier: small` spec).
+  Health-check designs are exempt. Over 21 days, designs past 12,000
+  characters needed twice the Windows runs and nearly three times the time.
+- **Retry limit.** From a ticket's 6th failed Windows verification, its build
+  brief says to stop repairing the whole change. The agent narrows it first
+  with `split_ticket` and `keep_spec`, keeping only what already passes.
 
 `split_ticket` (`POST /api/v1/tickets/{id}/split`) takes a `reason` and
 `children` in build order. Each child has a `title`, its own `spec` with
