@@ -162,6 +162,14 @@ closes a seam.
 | Cause | A presets edit changed the dependency-cache key. The job that saves the cache depended on every test leg passing on the default branch, and a new GL timing step failed there (no GL context on Linux), so the cache was never saved. Every leg rebuilt the native dependencies from source. |
 | Fix | Restores fall back to the newest archive set (safe, because archives are ABI-addressed). The warm job runs after the legs whatever their result. GL timing runs only on the GL runner. **Lesson:** never gate a cache warm on tests passing, and check cache hit rates whenever queue times jump. |
 
+### Tickets blocked for the manager's own missing access
+
+| | |
+|---|---|
+| Symptom | Overnight, three autonomous tickets were blocked with "Needs the owner: push this commit to GitHub" and "restore the manager's login to idaho". Nobody acted, so they sat for hours. |
+| Cause | The repository had moved to another forge, and the workers were stopped on purpose until the new forge's agent access was turned on. The manager's deployment notes still described the old forge and the old host address. It could not see the new forge, and the build host refused its key from the new address. So it turned its own blind spots into owner blocks: two asked for pushes to a forge nobody used any more. A third blamed a run that had only hit the host's time limit under load. |
+| Fix | The notes now describe the new forge, and the host accepts the manager's key from its new address. Owner blocks are for product decisions only. Missing access, paused workers and host failures go in the session summary, and an incident that survives two sessions pages the owner automatically. **Lesson:** when you move the board or a repo, update the manager's notes and every host's allowed addresses in the same change. A blocked ticket is the most expensive way to report an infrastructure problem. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
