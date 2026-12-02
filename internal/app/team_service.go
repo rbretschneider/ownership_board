@@ -43,7 +43,7 @@ var runnerStateOrder = map[RunnerState]int{RunnerWorking: 0, RunnerWaiting: 1, R
 
 // RosterPresence is what the board knows about workers beyond their tickets:
 // when each identity last called the board, and each pool's size in Settings
-// ("codex" and "claude" worker counts).
+// ("codex", "claude" and the local-model worker counts).
 type RosterPresence struct {
 	Seen  map[string]time.Time
 	Pools map[string]int
@@ -149,7 +149,9 @@ func (s *BoardService) Team(ctx context.Context) (Team, error) {
 		}
 		presence := RosterPresence{
 			Seen:  s.Presence.Snapshot(),
-			Pools: map[string]int{"codex": settings.CodexWorkers, "claude": settings.ClaudeWorkers},
+			// "qwen" and "local" are the local-model pool's worker-id families
+			// (hawaii runs qwen_1), both sized by the one local_workers setting.
+			Pools: map[string]int{"codex": settings.CodexWorkers, "claude": settings.ClaudeWorkers, "qwen": settings.LocalWorkers, "local": settings.LocalWorkers},
 		}
 		team.Runners, team.Tickets = TeamRosterWith(board.Tickets, signals, now, presence)
 		nameRunners(team.Runners, domain.NewRunnerDirectory(names))

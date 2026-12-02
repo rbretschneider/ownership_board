@@ -7,7 +7,6 @@ import {useVisiblePolling} from "../../hooks/useVisiblePolling";
 import {LoadingState} from "../common/LoadingState";
 import {useToast} from "../toast/ToastContext";
 
-type AccountField = "codex_workers" | "claude_workers" | "codex_weekly_limit" | "claude_weekly_limit";
 export function AgentWorkSection() {
  const api=useApi(), toast=useToast(), id=useId();
  const loadHosts=useCallback(()=>api.registeredRunners(),[api]);
@@ -22,7 +21,7 @@ export function AgentWorkSection() {
  const desired=useRef<Partial<BoardSettings>>({});
  const latest=useRef<BoardSettings|null>(null);
  const saving=useRef(false);
- const normalize=(s:BoardSettings):BoardSettings=>({...s,claude_workers:s.claude_workers??0,claude_worker_limit:s.claude_worker_limit??6,codex_weekly_limit:s.codex_weekly_limit??100,claude_weekly_limit:s.claude_weekly_limit??100});
+ const normalize=(s:BoardSettings):BoardSettings=>({...s,claude_workers:s.claude_workers??0,claude_worker_limit:s.claude_worker_limit??6,local_workers:s.local_workers??1,local_worker_limit:s.local_worker_limit??6,codex_weekly_limit:s.codex_weekly_limit??100,claude_weekly_limit:s.claude_weekly_limit??100});
  useEffect(()=>{let active=true; void api.settings().then(s=>{if(active){confirmed.current=normalize(s);latest.current=confirmed.current;setSettings(confirmed.current);}},e=>{if(active)setError(String(e));});return()=>{active=false;};},[api]);
  const change=async (patch:Partial<BoardSettings>)=>{
   if(!confirmed.current)return;
@@ -44,15 +43,16 @@ export function AgentWorkSection() {
    toast.error(`Couldn't save settings: ${String(e)}`);
   } finally {saving.current=false;setBusy(false);}
  };
- const adjust=(provider:"codex"|"claude",value:number)=>{
+ const adjust=(provider:"codex"|"claude"|"local",value:number)=>{
   if(!settings||!Number.isInteger(value))return;
-  const field=`${provider}_workers` as AccountField;
+  const field=`${provider}_workers` as const;
   const maximum=settings[`${provider}_worker_limit`];
   const count=Math.max(0,Math.min(maximum,value));
-  // Expand capacity when needed; reducing one account never constrains the other.
-  const other=provider==="codex"?(latest.current?.claude_workers??settings.claude_workers):(latest.current?.codex_workers??settings.codex_workers);
+  // Expand capacity when needed; reducing one pool never constrains the others.
+  const current=(f:"codex_workers"|"claude_workers"|"local_workers")=>latest.current?.[f]??settings[f];
+  const others=(["codex_workers","claude_workers","local_workers"] as const).filter(f=>f!==field).reduce((sum,f)=>sum+current(f),0);
   const patch:Partial<BoardSettings>={[field]:count};
-  if(count+other>(latest.current?.autonomous_in_flight_cap??settings.autonomous_in_flight_cap))patch.autonomous_in_flight_cap=Math.min(10,count+other);
+  if(count+others>(latest.current?.autonomous_in_flight_cap??settings.autonomous_in_flight_cap))patch.autonomous_in_flight_cap=Math.min(10,count+others);
   void change(patch);
  };
  // In-progress limit: how many autonomous tickets may be in design or build at once.
@@ -94,6 +94,18 @@ export function AgentWorkSection() {
      </div>
     </div>;
    })}
+   <div className="account-work">
+    {/* The local pool runs on the board's own hardware, so it has no weekly usage ceiling. */}
+    <div><label className="field__label" htmlFor={`${id}-local-workers`}>Local (Qwen) workers</label>
+     <div className="worker-stepper">
+      <button type="button" className="button button--secondary" aria-label="Fewer local workers" disabled={settings.local_workers===0} onClick={()=>adjust("local",(latest.current?.local_workers??settings.local_workers)-1)}><Minus size={18}/></button>
+      <input id={`${id}-local-workers`} className="input" type="number" min={0} max={settings.local_worker_limit} step={1} value={settings.local_workers} onChange={e=>{if(e.target.value!=="")adjust("local",Number(e.target.value));}}/>
+      <button type="button" className="button button--secondary" aria-label="More local workers" disabled={settings.local_workers>=settings.local_worker_limit} onClick={()=>adjust("local",(latest.current?.local_workers??settings.local_workers)+1)}><Plus size={18}/></button>
+      <span className="muted small" role="status">{settings.local_workers===0?"Paused":`Up to ${settings.local_workers} working`}   max {settings.local_worker_limit}</span>
+     </div>
+     <p className="muted small">Runs on the house model over vLLM, at no subscription cost, and only takes small-tier tickets. 0 stands every local worker down within a minute; another model always reviews its work.</p>
+    </div>
+   </div>
    <div className="account-work">
     <div><label className="field__label" htmlFor={`${id}-in-flight-cap`}>In-progress limit</label>
      <div className="worker-stepper">

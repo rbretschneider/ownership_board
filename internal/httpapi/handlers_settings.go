@@ -14,6 +14,8 @@ type settingsDTO struct {
 	CodexWorkerLimit          int             `json:"codex_worker_limit"`
 	ClaudeWorkers             int             `json:"claude_workers"`
 	ClaudeWorkerLimit         int             `json:"claude_worker_limit"`
+	LocalWorkers              int             `json:"local_workers"`
+	LocalWorkerLimit          int             `json:"local_worker_limit"`
 	CodexWeeklyLimit          int             `json:"codex_weekly_limit"`
 	ClaudeWeeklyLimit         int             `json:"claude_weekly_limit"`
 	AutonomousInFlightCap     int             `json:"autonomous_in_flight_cap"`
@@ -48,6 +50,7 @@ func (s *server) editSettings(w http.ResponseWriter, r *http.Request, who caller
 		WindowsRunnerEnabled  *bool            `json:"windows_runner_enabled"`
 		CodexWorkers          *int             `json:"codex_workers"`
 		ClaudeWorkers         *int             `json:"claude_workers"`
+		LocalWorkers          *int             `json:"local_workers"`
 		CodexWeeklyLimit      *int             `json:"codex_weekly_limit"`
 		ClaudeWeeklyLimit     *int             `json:"claude_weekly_limit"`
 		AutonomousInFlightCap *int             `json:"autonomous_in_flight_cap"`
@@ -63,7 +66,7 @@ func (s *server) editSettings(w http.ResponseWriter, r *http.Request, who caller
 	if err := decodeJSON(w, r, &body); err != nil {
 		return err
 	}
-	settings, err := s.deps.Board.UpdateSettings(r.Context(), who.actor, domain.SettingsEdit{WindowsParallelBuilds: body.WindowsParallelBuilds, AutonomousInFlightCap: body.AutonomousInFlightCap, CodexWorkers: body.CodexWorkers, ClaudeWorkers: body.ClaudeWorkers, CodexWeeklyLimit: body.CodexWeeklyLimit, ClaudeWeeklyLimit: body.ClaudeWeeklyLimit, WindowsRunnerEnabled: body.WindowsRunnerEnabled, ReviewBy: body.ReviewBy, ReviewFreshContext: body.ReviewFreshContext, ReviewAdversarial: body.ReviewAdversarial,
+	settings, err := s.deps.Board.UpdateSettings(r.Context(), who.actor, domain.SettingsEdit{WindowsParallelBuilds: body.WindowsParallelBuilds, AutonomousInFlightCap: body.AutonomousInFlightCap, CodexWorkers: body.CodexWorkers, ClaudeWorkers: body.ClaudeWorkers, LocalWorkers: body.LocalWorkers, CodexWeeklyLimit: body.CodexWeeklyLimit, ClaudeWeeklyLimit: body.ClaudeWeeklyLimit, WindowsRunnerEnabled: body.WindowsRunnerEnabled, ReviewBy: body.ReviewBy, ReviewFreshContext: body.ReviewFreshContext, ReviewAdversarial: body.ReviewAdversarial,
 		ManagerEnabled: body.ManagerEnabled, ManagerBuildCap: body.ManagerBuildCap, ManagerStallMinutes: body.ManagerStallMinutes, ManagerDailyBudgetUSD: body.ManagerDailyBudgetUSD, ManagerBudgetOff: body.ManagerBudgetOff})
 	if err != nil {
 		return err
@@ -73,7 +76,7 @@ func (s *server) editSettings(w http.ResponseWriter, r *http.Request, who caller
 }
 
 func toSettings(settings domain.BoardSettings) settingsDTO {
-	return settingsDTO{WindowsParallelBuilds: settings.WindowsParallelBuilds, WindowsParallelBuildLimit: settings.WindowsParallelBuildLimit, AutonomousInFlightCap: settings.AutonomousInFlightCap, CodexWorkers: settings.CodexWorkers, ClaudeWorkers: settings.ClaudeWorkers, ClaudeWorkerLimit: domain.MaxClaudeWorkers, CodexWeeklyLimit: settings.CodexWeeklyLimit, ClaudeWeeklyLimit: settings.ClaudeWeeklyLimit, CodexWorkerLimit: domain.MaxCodexWorkers, WindowsRunnerEnabled: settings.WindowsRunnerEnabled,
+	return settingsDTO{WindowsParallelBuilds: settings.WindowsParallelBuilds, WindowsParallelBuildLimit: settings.WindowsParallelBuildLimit, AutonomousInFlightCap: settings.AutonomousInFlightCap, CodexWorkers: settings.CodexWorkers, ClaudeWorkers: settings.ClaudeWorkers, ClaudeWorkerLimit: domain.MaxClaudeWorkers, LocalWorkers: settings.LocalWorkers, LocalWorkerLimit: domain.MaxLocalWorkers, CodexWeeklyLimit: settings.CodexWeeklyLimit, ClaudeWeeklyLimit: settings.ClaudeWeeklyLimit, CodexWorkerLimit: domain.MaxCodexWorkers, WindowsRunnerEnabled: settings.WindowsRunnerEnabled,
 		ReviewBy: settings.ReviewBy, ReviewFreshContext: settings.ReviewFreshContext, ReviewAdversarial: settings.ReviewAdversarial,
 		ManagerEnabled: settings.ManagerEnabled, ManagerBuildCap: settings.ManagerBuildCap, ManagerStallMinutes: settings.ManagerStallMinutes, ManagerDailyBudgetUSD: settings.ManagerDailyBudgetUSD, ManagerBudgetOff: settings.ManagerBudgetOff}
 }

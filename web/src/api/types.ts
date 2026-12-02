@@ -502,6 +502,9 @@ export interface BoardSettings {
   codex_worker_limit: number;
   claude_workers: number;
   claude_worker_limit: number;
+  /** Workers on the board's own local model ("qwen" worker ids); 0 stands them all down. */
+  local_workers: number;
+  local_worker_limit: number;
   codex_weekly_limit: number;
   claude_weekly_limit: number;
   /** How many autonomous tickets may be in design or build at once (1–10). */

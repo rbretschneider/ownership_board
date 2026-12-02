@@ -84,8 +84,10 @@ func TestTeamRosterListsPresentWorkersAndStandbySlots(t *testing.T) {
 			"@worker/7/codex_4":  now.Add(-10 * time.Second),
 			"@worker/7/claude_1": now.Add(-time.Hour), // stopped: outside the presence window
 			"@worker/7/helper":   now.Add(-5 * time.Second),
+			"@worker/9/qwen_1":   now.Add(-15 * time.Second),
+			"@worker/9/qwen_2":   now.Add(-25 * time.Second),
 		},
-		Pools: map[string]int{"codex": 3, "claude": 1},
+		Pools: map[string]int{"codex": 3, "claude": 1, "qwen": 1},
 	}
 	runners, inFlight := app.TeamRosterWith(awaiting, nil, now, presence)
 	got := map[string]app.RunnerState{}
@@ -97,6 +99,8 @@ func TestTeamRosterListsPresentWorkersAndStandbySlots(t *testing.T) {
 		"@worker/7/codex_2": app.RunnerIdle,
 		"@worker/7/codex_4": app.RunnerStandby,
 		"@worker/7/helper":  app.RunnerIdle,
+		"@worker/9/qwen_1":  app.RunnerIdle,
+		"@worker/9/qwen_2":  app.RunnerStandby,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("runners = %v, want %v", got, want)
@@ -106,7 +110,7 @@ func TestTeamRosterListsPresentWorkersAndStandbySlots(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got[name], state)
 		}
 	}
-	if runners[len(runners)-1].Name != "@worker/7/codex_4" {
+	if runners[len(runners)-2].Name != "@worker/7/codex_4" || runners[len(runners)-1].Name != "@worker/9/qwen_2" {
 		t.Errorf("standby runners sort last: %+v", runners)
 	}
 	if len(inFlight) != 1 || inFlight[0].Ticket.ID != 9 || inFlight[0].Holder != "" {

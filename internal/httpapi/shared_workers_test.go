@@ -52,6 +52,25 @@ func TestCodexPoolSettingsAreHumanOnlyAndPersistPause(t *testing.T) {
 	}
 }
 
+func TestLocalWorkerPoolSettingIsHumanOnlyAndDefaultsToOne(t *testing.T) {
+	browser, token := signedIn(t)
+	if got := browser.expect(http.StatusOK, "GET", "/api/v1/settings", ""); got["local_workers"] != float64(1) || got["local_worker_limit"] != float64(6) {
+		t.Fatalf("local pool should default to 1 of 6: %v", got)
+	}
+	browser.asAgent(token).expect(http.StatusForbidden, "PATCH", "/api/v1/settings", `{"local_workers":0}`)
+	for _, body := range []string{`{"local_workers":-1}`, `{"local_workers":7}`, `{"local_workers":1.5}`} {
+		browser.expect(http.StatusBadRequest, "PATCH", "/api/v1/settings", body)
+	}
+	browser.expect(http.StatusOK, "PATCH", "/api/v1/settings", `{"local_workers":0}`)
+	if got := browser.expect(http.StatusOK, "GET", "/api/v1/settings", "")["local_workers"]; got != float64(0) {
+		t.Fatalf("off switch not persisted: %v", got)
+	}
+	browser.expect(http.StatusOK, "PATCH", "/api/v1/settings", `{"local_workers":6}`)
+	if got := browser.expect(http.StatusOK, "GET", "/api/v1/settings", "")["local_workers"]; got != float64(6) {
+		t.Fatalf("worker count not persisted: %v", got)
+	}
+}
+
 func TestWindowsRunnerMasterSwitchIsHumanOnly(t *testing.T) {
 	browser, token := signedIn(t)
 	if got := browser.expect(http.StatusOK, "GET", "/api/v1/settings", "")["windows_runner_enabled"]; got != false {
