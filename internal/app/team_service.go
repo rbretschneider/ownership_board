@@ -148,7 +148,7 @@ func (s *BoardService) Team(ctx context.Context) (Team, error) {
 			return err
 		}
 		presence := RosterPresence{
-			Seen:  s.Presence.Snapshot(),
+			Seen: s.Presence.Snapshot(),
 			// "qwen" and "local" are the local-model pool's worker-id families
 			// (hawaii runs qwen_1), both sized by the one local_workers setting.
 			Pools: map[string]int{"codex": settings.CodexWorkers, "claude": settings.ClaudeWorkers, "qwen": settings.LocalWorkers, "local": settings.LocalWorkers},
