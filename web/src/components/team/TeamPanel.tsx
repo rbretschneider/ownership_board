@@ -1,6 +1,6 @@
 import { ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { clockTime } from "../../lib/team";
+import { clockTime, type ManagerFlagGroup } from "../../lib/team";
 import { Markdown } from "../common/Markdown";
 
 /** One fact in the panel's grid. */
@@ -33,6 +33,8 @@ export interface PanelContent {
   title: string;
   summary: string;
   facts: PanelFact[];
+  /** The manager's open flags, grouped by who handles them. */
+  flagGroups?: ManagerFlagGroup[];
   logTitle: string;
   log: PanelLogLine[];
   /** The manager's session history, newest first; replaces `log` when set. */
@@ -108,6 +110,22 @@ export function TeamPanel({ content, onClose }: TeamPanelProps) {
             </div>
           ))}
         </dl>
+        {content.flagGroups?.map((group) => (
+          <div key={group.title} className="team-flags">
+            <h3 className="team-heading">{group.title}</h3>
+            {group.note !== undefined && <p className="team-faint">{group.note}</p>}
+            {group.flags.length > 0 && (
+              <ul className="manager-flags">
+                {group.flags.map((flag) => (
+                  <li key={flag.key}>
+                    {flag.ticketId > 0 ? <a href={`#/t/${flag.ticketId}`}>{`#${flag.ticketId}`}</a> : <span>{flag.label}</span>}
+                    {` ${flag.text}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
         <div>
           <h3 className="team-heading">{content.logTitle}</h3>
           {content.logNote !== undefined && <p className="team-faint">{content.logNote}</p>}
