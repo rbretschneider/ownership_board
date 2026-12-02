@@ -14,7 +14,12 @@ const SettingWindowsRunnerEnabled = "windows_runner_enabled"
 const SettingWindowsParallelBuilds = "windows_parallel_builds"
 const MaxCodexWorkers = 6
 const MaxClaudeWorkers = 6
+const MaxLocalWorkers = 6
 const SettingClaudeWorkers = "claude_workers"
+
+// SettingLocalWorkers sizes the pool of workers running a local model on the
+// board's own hardware ("qwen" worker ids). Zero stands every one down.
+const SettingLocalWorkers = "local_workers"
 const SettingCodexWeeklyLimit = "codex_weekly_limit"
 const SettingClaudeWeeklyLimit = "claude_weekly_limit"
 
@@ -56,8 +61,11 @@ type BoardSettings struct {
 	WindowsRunnerEnabled      bool
 	CodexWorkers              int
 	ClaudeWorkers             int
-	CodexWeeklyLimit          int
-	ClaudeWeeklyLimit         int
+	// LocalWorkers sizes the local-model pool. It has no weekly usage
+	// ceiling: local tokens cost nothing.
+	LocalWorkers      int
+	CodexWeeklyLimit  int
+	ClaudeWeeklyLimit int
 	// AutonomousInFlightCap is how many autonomous tickets may be in design
 	// or build at once. While that many are, agents claim no further
 	// autonomous ticket from Ready; other work still flows.
@@ -96,6 +104,7 @@ type SettingsEdit struct {
 	WindowsRunnerEnabled  *bool
 	CodexWorkers          *int
 	ClaudeWorkers         *int
+	LocalWorkers          *int
 	CodexWeeklyLimit      *int
 	ClaudeWeeklyLimit     *int
 	AutonomousInFlightCap *int
@@ -111,7 +120,7 @@ type SettingsEdit struct {
 
 // DefaultBoardSettings are the settings of a new board.
 func DefaultBoardSettings() BoardSettings {
-	return BoardSettings{AutonomousInFlightCap: DefaultAutonomousInFlightCap, CodexWorkers: 3, CodexWeeklyLimit: 100, ClaudeWeeklyLimit: 100,
+	return BoardSettings{AutonomousInFlightCap: DefaultAutonomousInFlightCap, CodexWorkers: 3, LocalWorkers: 1, CodexWeeklyLimit: 100, ClaudeWeeklyLimit: 100,
 		ReviewBy: ReviewByOtherModel, ReviewFreshContext: true, ReviewAdversarial: true,
 		ManagerBuildCap: DefaultManagerBuildCap, ManagerStallMinutes: DefaultManagerStallMinutes,
 		ManagerDailyBudgetUSD: DefaultManagerDailyBudgetUSD}
@@ -164,6 +173,7 @@ func (s BoardSettings) Apply(edit SettingsEdit) (BoardSettings, error) {
 		max    int
 	}{
 		{SettingClaudeWorkers, edit.ClaudeWorkers, &next.ClaudeWorkers, MaxClaudeWorkers},
+		{SettingLocalWorkers, edit.LocalWorkers, &next.LocalWorkers, MaxLocalWorkers},
 		{SettingCodexWeeklyLimit, edit.CodexWeeklyLimit, &next.CodexWeeklyLimit, 100},
 		{SettingClaudeWeeklyLimit, edit.ClaudeWeeklyLimit, &next.ClaudeWeeklyLimit, 100},
 	} {

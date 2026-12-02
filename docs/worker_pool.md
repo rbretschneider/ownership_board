@@ -37,6 +37,13 @@ read-only `codex_worker_limit` (6). Only a signed-in person may PATCH the count.
 Zero pauses new assignments. The settings control also sets the autonomous
 in-flight cap to the requested count (minimum 1 while paused).
 
+`local_workers` (0–6, default 1) sizes the pool running a local model on the
+board's own hardware the same way, with the read-only `local_worker_limit`
+(6). Worker ids in the `qwen` or `local` family ("qwen_1") belong to this
+pool: a slot above the count shows as standby on the Team view and claims
+nothing, and 0 stands the whole pool down. There is no weekly usage ceiling —
+local tokens are free. Settings → Agent work labels it "Local (Qwen) workers".
+
 Hawaii provisions six resource-limited containers, sharing `codex_shared.env`
 but using different `RUNNER_NAME` and `CODEX_WORKER_SLOT` values. Before every
 claim, each supervisor reads the configured count. Slots above that count

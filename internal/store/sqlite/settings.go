@@ -40,6 +40,7 @@ func (r settingsRepo) Get(ctx context.Context) (domain.BoardSettings, error) {
 		max    int
 	}{
 		{domain.SettingClaudeWorkers, &settings.ClaudeWorkers, domain.MaxClaudeWorkers},
+		{domain.SettingLocalWorkers, &settings.LocalWorkers, domain.MaxLocalWorkers},
 		{domain.SettingCodexWeeklyLimit, &settings.CodexWeeklyLimit, 100},
 		{domain.SettingClaudeWeeklyLimit, &settings.ClaudeWeeklyLimit, 100},
 	} {
@@ -143,7 +144,7 @@ func (r settingsRepo) Save(ctx context.Context, settings domain.BoardSettings, a
 		domain.SettingCodexWorkers, strconv.Itoa(settings.CodexWorkers), actor.Name, formatTime(now)); err != nil {
 		return fmt.Errorf("sqlite: save worker settings: %w", err)
 	}
-	for key, value := range map[string]int{domain.SettingClaudeWorkers: settings.ClaudeWorkers, domain.SettingCodexWeeklyLimit: settings.CodexWeeklyLimit, domain.SettingClaudeWeeklyLimit: settings.ClaudeWeeklyLimit} {
+	for key, value := range map[string]int{domain.SettingClaudeWorkers: settings.ClaudeWorkers, domain.SettingLocalWorkers: settings.LocalWorkers, domain.SettingCodexWeeklyLimit: settings.CodexWeeklyLimit, domain.SettingClaudeWeeklyLimit: settings.ClaudeWeeklyLimit} {
 		if _, err := r.q.ExecContext(ctx, `INSERT INTO board_settings (key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at`, key, strconv.Itoa(value), actor.Name, formatTime(now)); err != nil {
 			return fmt.Errorf("sqlite: save account settings: %w", err)
 		}

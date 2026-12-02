@@ -20,7 +20,8 @@ it("keeps rapid + clicks and serializes saves to the final desired count", async
  expect(host.querySelector<HTMLInputElement>('input[id$="-codex-workers"]')?.value).toBe("6");
  expect(editSettings).toHaveBeenCalledTimes(1);
  await act(async () => { resolve({...initial, codex_workers: 4, autonomous_in_flight_cap: 4}); });
- expect(editSettings).toHaveBeenLastCalledWith({codex_workers: 6, autonomous_in_flight_cap: 6});
+ // The cap covers every pool: 6 Codex plus the local worker the server's default runs.
+ expect(editSettings).toHaveBeenLastCalledWith({codex_workers: 6, autonomous_in_flight_cap: 7});
  await act(async () => { resolve({...initial, codex_workers: 6, autonomous_in_flight_cap: 6}); });
  expect(plus.disabled).toBe(true);
  expect(host.textContent).toContain("Up to 6 working");
@@ -93,6 +94,37 @@ it("shows loading, then marks a retained host summary stale after polling fails"
  await act(async()=>vi.advanceTimersByTimeAsync(20000));
  expect(host.textContent).toContain("stale");expect(host.textContent).toContain("1 host online");
  }finally{await act(async()=>root.unmount());vi.useRealTimers();}
+});
+
+// 2026-12-02: the local (Qwen) pool gets the same stepper as Codex and Claude,
+// with no weekly ceiling: 0 is the off switch for the house-model worker.
+it("lets the owner stand the local pool down to zero and back up", async () => {
+ const initial = {windows_runner_enabled: false, codex_workers: 2, codex_worker_limit: 6, local_workers: 1, local_worker_limit: 6, autonomous_in_flight_cap: 5};
+ const editSettings = vi.fn().mockResolvedValueOnce({...initial, local_workers: 0}).mockResolvedValueOnce({...initial, local_workers: 1});
+ const api = {registeredRunners:vi.fn().mockResolvedValue({hosts:[]}),settings: vi.fn().mockResolvedValue(initial), editSettings} as unknown as BoardApi;
+ const host = document.createElement("div");
+ const root = createRoot(host);
+ await act(async () => { root.render(<ApiContext value={api}><ToastProvider><AgentWorkSection /></ToastProvider></ApiContext>); });
+ expect(host.textContent).toContain("Local (Qwen) workers");
+ const fewer = host.querySelector<HTMLButtonElement>('[aria-label="Fewer local workers"]')!;
+ await act(async () => { fewer.click(); });
+ expect(editSettings).toHaveBeenCalledWith({local_workers: 0});
+ expect(host.querySelector<HTMLInputElement>('input[id$="-local-workers"]')?.value).toBe("0");
+ expect(fewer.disabled).toBe(true);
+ await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="More local workers"]')!.click(); });
+ expect(editSettings).toHaveBeenLastCalledWith({local_workers: 1});
+ await act(async () => root.unmount());
+});
+
+// A server that predates the local pool sends no local fields; the control
+// still renders with the worker-side defaults (1 of 6).
+it("defaults the local pool to 1 of 6 when the server omits it", async () => {
+ const api = {registeredRunners:vi.fn().mockResolvedValue({hosts:[]}),settings: vi.fn().mockResolvedValue({codex_workers: 3, codex_worker_limit: 6, autonomous_in_flight_cap: 3})} as unknown as BoardApi;
+ const host = document.createElement("div");
+ const root = createRoot(host);
+ await act(async () => { root.render(<ApiContext value={api}><ToastProvider><AgentWorkSection /></ToastProvider></ApiContext>); });
+ expect(host.querySelector<HTMLInputElement>('input[id$="-local-workers"]')?.value).toBe("1");
+ await act(async () => root.unmount());
 });
 
 // 2026-11-22: the in-progress limit had no control; it only rose as a side
