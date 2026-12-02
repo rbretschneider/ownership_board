@@ -1876,6 +1876,15 @@ a.runners__next:hover { color: var(--text); }
   text-transform: capitalize;
 }
 
-.runner-name-row { margin-top: 0.75rem; }
-.runner-name-row__controls { display: flex; gap: 0.5rem; align-items: center; }
-.runner-name-row__controls .input { max-width: 16rem; }
+/* Runner names: compact chips by family in Settings; one row per runner in the edit dialog. */
+.settings-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.runner-names__family { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
+.runner-names__family-label { flex-shrink: 0; width: 4.5rem; margin: 0; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: capitalize; }
+.runner-names__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.runner-names__chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-size: 0.8125rem; }
+.runner-names__worker { color: var(--text-faint); font-size: 0.6875rem; }
+.runner-names__editor > div + div { margin-top: 16px; }
+.runner-names__editor .runner-names__family-label { width: auto; margin-bottom: 4px; }
+.runner-name-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 6px; }
+.runner-name-row__worker { color: var(--text-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.team-flags { margin-bottom: 16px; }
