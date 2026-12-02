@@ -336,6 +336,27 @@ class ExecutionTests(unittest.TestCase):
                     runner.command('slow build',[sys.executable,'-c','import time\nwhile True: print("compiling",flush=True); time.sleep(0.2)'],timeout=1)
                 self.assertIn('time limit',runner.commands[-1]['log'])
 
+    def test_command_after_one_that_left_a_process_behind_still_starts(self):
+        # dotnet build leaves build servers running; the cleanup that kills them must not
+        # stop the next command (dotnet test) from starting.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            raw,job=make_bundle(root)
+            runner=self.runner(root,raw,job)
+            runner.checkout=runner.folder=root
+            # cmd and ping, not Python: a Store Python launcher would leave the job by itself.
+            if os.name=='nt':
+                linger=['cmd','/d','/c','start /b ping -n 60 127.0.0.1 >nul 2>nul & echo built']
+                echo=lambda text:['cmd','/d','/c','echo '+text]
+            else:
+                linger=['/bin/sh','-c','sleep 60 >/dev/null 2>&1 & echo built']
+                echo=lambda text:['/bin/sh','-c','echo '+text]
+            with host.ProcessTree(runner.assignment.cancel) as tree:
+                runner.assignment.tree=tree
+                self.assertEqual(runner.command('build',linger).strip(),'built')
+                self.assertEqual(runner.command('test',echo('tested')).strip(),'tested')
+                self.assertEqual(runner.command('again',echo('again')).strip(),'again')
+
     def test_limits_report_time_and_silence(self):
         self.assertEqual(host.exceeded_limit(0,0,None,None,now=10**6),'')
         self.assertIn('time limit',host.exceeded_limit(0,99,10,None,now=11))

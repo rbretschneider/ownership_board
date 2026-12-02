@@ -15,7 +15,7 @@ class WindowsNativeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             marker=Path(tmp)/'started'
             with host.ProcessTree(threading.Event()) as tree:
-                with patch.object(tree.job,'assign',side_effect=OSError('fixture assignment denial')):
+                with patch.object(host.WindowsJob,'assign',side_effect=OSError('fixture assignment denial')):
                     with self.assertRaises(OSError):
                         tree.run([sys.executable,'-c','import pathlib,sys; pathlib.Path(sys.argv[1]).touch()',str(marker)],Path(tmp),dict(os.environ))
             self.assertFalse(marker.exists())

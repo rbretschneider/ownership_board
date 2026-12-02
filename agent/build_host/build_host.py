@@ -770,6 +770,10 @@ class ProcessTree:
             if self.event.is_set():
                 raise Cancelled('assignment stopped')
             if os.name == 'nt':
+                # A fresh job per command: on vm-win-build the job a dotnet build ran in
+                # refused the next AssignProcessToJobObject (dotnet test) with access denied.
+                self.job.close()
+                self.job = WindowsJob()
                 self.process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=0x4 | 0x4000, close_fds=True)
                 try:
                     self.job.assign(self.process)
