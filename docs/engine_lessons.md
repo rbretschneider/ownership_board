@@ -170,6 +170,14 @@ closes a seam.
 | Cause | The repository had moved to another forge, and the workers were stopped on purpose until the new forge's agent access was turned on. The manager's deployment notes still described the old forge and the old host address. It could not see the new forge, and the build host refused its key from the new address. So it turned its own blind spots into owner blocks: two asked for pushes to a forge nobody used any more. A third blamed a run that had only hit the host's time limit under load. |
 | Fix | The notes now describe the new forge, and the host accepts the manager's key from its new address. Owner blocks are for product decisions only. Missing access, paused workers and host failures go in the session summary, and an incident that survives two sessions pages the owner automatically. **Lesson:** when you move the board or a repo, update the manager's notes and every host's allowed addresses in the same change. A blocked ticket is the most expensive way to report an infrastructure problem. |
 
+### Workers fenced off from the new forge
+
+| | |
+|---|---|
+| Symptom | After the forge's agent access was turned on, every worker failed its first fetch with a bare "exit status 128", and one ticket went into a 30-minute cool-down after four identical failures. |
+| Cause | The workers' egress fence allows only listed LAN addresses, and the new forge was not on the list. The worker discarded git's error text, so the logs gave no clue. The same fetch from a throwaway container worked, which pointed at the cache, not the network. Once the fence was open, the next failure was a handed-over worktree whose origin still named the old forge. |
+| Fix | The new forge is open to the worker's supervisor process only (the model user stays fenced). Failed git calls now carry git's own error. Handed-over worktrees from the same repo on its old host are accepted. **Lesson:** a repo move touches every network fence between the workers and the forge, and a failure report that drops the tool's own error text costs an hour of guessing. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
