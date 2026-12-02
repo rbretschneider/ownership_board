@@ -1,19 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import { useApi } from "../../api/ApiContext";
-import type { BoardSettings, ManagerFlag, ManagerSession, ManagerStatus } from "../../api/types";
+import type { BoardSettings, ManagerStatus } from "../../api/types";
 import { ErrorState } from "../common/ErrorState";
 import { LoadingState } from "../common/LoadingState";
 import { useToast } from "../toast/ToastContext";
 
 type ManagerSettings = Pick<BoardSettings,
   "manager_enabled" | "manager_build_cap" | "manager_stall_minutes" | "manager_daily_budget_usd" | "manager_budget_off">;
-
-const FLAG_LABELS: Record<ManagerFlag["kind"], string> = {
-  escalated: "Escalated",
-  cycling: "Cycling",
-  build_cap: "Over build cap",
-  stalled: "Stalled",
-};
 
 /**
  * The board manager: an agent that keeps autonomous tickets moving at the
@@ -26,20 +19,16 @@ export function ManagerSection() {
   const id = useId();
   const [settings, setSettings] = useState<ManagerSettings | null>(null);
   const [status, setStatus] = useState<ManagerStatus | null>(null);
-  const [flags, setFlags] = useState<ManagerFlag[]>([]);
-  const [sessions, setSessions] = useState<ManagerSession[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.settings(), api.managerStatus(), api.managerFlags(), api.managerSessions()]).then(
-      ([s, st, f, ses]) => {
+    Promise.all([api.settings(), api.managerStatus()]).then(
+      ([s, st]) => {
         if (!active) return;
         setSettings(pick(s));
         setStatus(st);
-        setFlags(f.flags);
-        setSessions(ses.sessions);
       },
       (cause) => { if (active) setError(String(cause)); },
     );
@@ -60,9 +49,6 @@ export function ManagerSection() {
       setBusy(false);
     }
   };
-
-  const workerOwned = flags.filter((flag) => flag.handler === "worker");
-  const incidents = flags.filter((flag) => flag.handler !== "worker");
 
   const numberField = (key: keyof Omit<ManagerSettings, "manager_enabled" | "manager_budget_off">, label: string, hint: string, min: number, max: number) =>
     settings && (
@@ -123,42 +109,12 @@ export function ManagerSection() {
                 : `Today: $${status.today.cost_usd.toFixed(2)} in ${status.today.sessions} session(s); $${Math.max(0, status.remaining_usd).toFixed(2)} left.`}
             </p>
           )}
-          <h3 className="settings-section__subtitle">{incidents.length === 0 ? "No incidents for the manager" : "Incidents the manager wakes for"}</h3>
-          {incidents.length > 0 && <FlagList flags={incidents} />}
-          {workerOwned.length > 0 && (
-            <>
-              <h3 className="settings-section__subtitle">Handled by the ticket's worker</h3>
-              <p className="muted small">The worker's advisor and self-heal ladder act on these; the manager does not spend on them.</p>
-              <FlagList flags={workerOwned} />
-            </>
-          )}
-          <h3 className="settings-section__subtitle">Recent sessions</h3>
-          {sessions.length === 0 && <p className="muted small">No manager sessions yet.</p>}
-          {sessions.map((session) => (
-            <details key={`${session.at}-${session.model}`} className="manager-session">
-              <summary>
-                {`${new Date(session.at).toLocaleString()} · ${session.model || "model"} · $${session.cost_usd.toFixed(2)}`}
-              </summary>
-              {/* Agent text, shown as plain text only. */}
-              <pre className="manager-session__summary">{session.summary || "(no summary)"}</pre>
-            </details>
-          ))}
+          <p className="muted small">
+            Open incidents and the session history are on the <a href="#/team">Team</a> page: select the board manager.
+          </p>
         </>
       )}
     </section>
-  );
-}
-
-function FlagList({ flags }: { flags: ManagerFlag[] }) {
-  return (
-    <ul className="manager-flags">
-      {flags.map((flag) => (
-        <li key={flag.fingerprint}>
-          {flag.ticket_id > 0 ? <a href={`#/t/${flag.ticket_id}`}>{`#${flag.ticket_id}`}</a> : <span>{flag.title || "Repo"}</span>}
-          {` ${FLAG_LABELS[flag.kind] ?? flag.kind}: ${flag.detail}`}
-        </li>
-      ))}
-    </ul>
   );
 }
 

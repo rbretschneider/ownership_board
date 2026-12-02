@@ -39,16 +39,12 @@ export function RunnerNameRow({ runner, onRenamed }: RunnerNameRowProps) {
 
   return (
     <form className="runner-name-row" onSubmit={(event) => { event.preventDefault(); if (isChanged) void save(); }}>
-      <label className="field__label" htmlFor={`${id}-name`}>
-        {runner.worker} <span className="muted small">({runner.family})</span>
-      </label>
-      <div className="runner-name-row__controls">
-        <input id={`${id}-name`} className="input" value={draft} maxLength={MAX_RUNNER_NAME_LENGTH} disabled={isSaving}
-          onChange={(event) => setDraft(event.target.value)} />
-        <button type="submit" className="button button--secondary" disabled={!isChanged || isSaving}>
-          {isSaving ? "Saving…" : "Rename"}
-        </button>
-      </div>
+      <label className="runner-name-row__worker" htmlFor={`${id}-name`}>{runner.worker}</label>
+      <input id={`${id}-name`} className="input" value={draft} maxLength={MAX_RUNNER_NAME_LENGTH} disabled={isSaving}
+        onChange={(event) => setDraft(event.target.value)} />
+      <button type="submit" className="button button--secondary button--small" disabled={!isChanged || isSaving}>
+        {isSaving ? "Saving…" : "Rename"}
+      </button>
     </form>
   );
 }

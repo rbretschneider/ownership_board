@@ -1,7 +1,7 @@
-import type { CIRunner, RunnerState, StageId, Team, TeamBuildHost, TeamHostJob, TeamRunner, TeamTicket, TimelineEntry } from "../api/types";
+import type { CIRunner, ManagerFlag, RunnerState, StageId, Team, TeamBuildHost, TeamHostJob, TeamRunner, TeamTicket, TimelineEntry } from "../api/types";
 import { formatElapsed } from "./buildClock";
 import { EMPTY_RUNNER_DIRECTORY, labelRunner, workerIdOf, type RunnerDirectory } from "./runnerNames";
-import { modelFamily, parseWorkModel, type ModelFamily } from "./workModel";
+import { familyLabel, modelFamily, parseWorkModel, type ModelFamily } from "./workModel";
 
 /** "@worker/7/codex_1" reads as "codex_1"; other names stay as they are. */
 export function runnerShortName(name: string): string {
@@ -17,19 +17,20 @@ export function runnerEngine(runner: Pick<TeamRunner, "name" | "model">): string
   const pool = runnerFamily(runner.name);
   const modelSide = modelFamily(model);
   const family = pool ?? modelSide;
-  const provider = family === "claude" ? "Claude" : family === "codex" ? "Codex" : "";
+  const provider = familyLabel(family);
   let tail = parsed?.escalatedAfter !== undefined ? " · escalated" : "";
   if (pool !== undefined && modelSide !== undefined && modelSide !== pool) {
-    tail = ` · escalated to ${modelSide === "claude" ? "Claude" : "Codex"}`;
+    tail = ` · escalated to ${familyLabel(modelSide)}`;
   }
   return [provider, model].filter((part) => part !== "").join(" · ") + tail || "Model not reported";
 }
 
-/** The pool a runner belongs to, from its name: "codex_1" or "claude_2". */
+/** The pool a runner belongs to, from its name: "codex_1", "claude_2", or "local_1" / "qwen_1". */
 export function runnerFamily(name: string): ModelFamily | undefined {
   const short = runnerShortName(name).toLowerCase();
   if (short.startsWith("codex")) return "codex";
   if (short.startsWith("claude")) return "claude";
+  if (short.startsWith("local") || short.startsWith("qwen")) return "local";
   return undefined;
 }
 
@@ -366,9 +367,45 @@ export function runnerModelChip(runner: Pick<TeamRunner, "model">): { name: stri
 export function runnerPool(runner: Pick<TeamRunner, "name" | "model">): string {
   const used = modelFamily(parseWorkModel(runner.model)?.name);
   const pool = runnerFamily(runner.name) ?? used;
-  const label = (family: ModelFamily | undefined) => (family === "claude" ? "Claude" : family === "codex" ? "Codex" : "");
-  const base = label(pool) || "Agent";
-  return used !== undefined && pool !== undefined && used !== pool ? `${base} runner · escalated to ${label(used)}` : `${base} runner`;
+  const base = familyLabel(pool) || "Agent";
+  return used !== undefined && pool !== undefined && used !== pool ? `${base} runner · escalated to ${familyLabel(used)}` : `${base} runner`;
+}
+
+const FLAG_LABELS: Record<ManagerFlag["kind"], string> = {
+  escalated: "Escalated",
+  cycling: "Cycling",
+  build_cap: "Over build cap",
+  stalled: "Stalled",
+};
+
+/**
+ * The manager panel's flag lists: incidents the manager wakes for, then those
+ * the ticket's own worker handles. `null` while loading; "failed" on error.
+ */
+export function managerFlagGroups(flags: ManagerFlag[] | null | "failed"): ManagerFlagGroup[] {
+  if (flags === null) return [{ title: "Incidents", note: "Loading…", flags: [] }];
+  if (flags === "failed") return [{ title: "Incidents", note: "Couldn't load the manager's flags.", flags: [] }];
+  const toItem = (flag: ManagerFlag) => ({
+    key: flag.fingerprint, ticketId: flag.ticket_id, label: flag.title || "Repo", text: `${FLAG_LABELS[flag.kind] ?? flag.kind}: ${flag.detail}`,
+  });
+  const incidents = flags.filter((flag) => flag.handler !== "worker").map(toItem);
+  const workerOwned = flags.filter((flag) => flag.handler === "worker").map(toItem);
+  const groups: ManagerFlagGroup[] = [{ title: incidents.length === 0 ? "No incidents for the manager" : "Incidents the manager wakes for", flags: incidents }];
+  if (workerOwned.length > 0) {
+    groups.push({
+      title: "Handled by the ticket's worker",
+      note: "The worker's advisor and self-heal ladder act on these; the manager does not spend on them.",
+      flags: workerOwned,
+    });
+  }
+  return groups;
+}
+
+/** A titled list of manager flags; `ticketId` 0 means the flag is about the repo itself. */
+export interface ManagerFlagGroup {
+  title: string;
+  note?: string;
+  flags: { key: string; ticketId: number; label: string; text: string }[];
 }
 
 /** One manager history entry, ready to show: a headline and a body to render. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../api/ApiContext";
-import type { Team, TeamHostJob, TeamQueuedJob, TeamRunner, TeamTicket, TicketDetail } from "../../api/types";
+import type { ManagerFlag, Team, TeamHostJob, TeamQueuedJob, TeamRunner, TeamTicket, TicketDetail } from "../../api/types";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { useNow } from "../../hooks/useNow";
 import { formatElapsed } from "../../lib/buildClock";
@@ -12,7 +12,7 @@ import { REFETCH_DEBOUNCE_MS } from "../../lib/constants";
 import { relativeTime } from "../../lib/relativeTime";
 import { labelRunner, nameRunnersInText, type RunnerDirectory } from "../../lib/runnerNames";
 import {
-  activityLines, formatTokens, formatUSD, historyEntry, humanizeDoing, linkPath, managerTargets, runnerEngine, runnerShortName, RUNNER_STATES,
+  activityLines, formatTokens, formatUSD, historyEntry, humanizeDoing, linkPath, managerFlagGroups, managerTargets, runnerEngine, runnerShortName, RUNNER_STATES,
   ticketActivity, type HistoryEntry, type LinkLine, type ManagerTarget,
 } from "../../lib/team";
 import { ErrorState } from "../common/ErrorState";
@@ -69,6 +69,16 @@ export function TeamPage() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [detail, setDetail] = useState<{ ticketId: number; value: TicketDetail | null; failed: boolean } | null>(null);
+  // The manager's open flags, read when its panel opens; null while loading, "failed" on error.
+  const [flags, setFlags] = useState<ManagerFlag[] | null | "failed">(null);
+  const isManagerOpen = selection?.kind === "manager";
+  useEffect(() => {
+    if (!isManagerOpen) return;
+    let isCurrent = true;
+    setFlags(null);
+    api.managerFlags().then((value) => { if (isCurrent) setFlags(value.flags); }, () => { if (isCurrent) setFlags("failed"); });
+    return () => { isCurrent = false; };
+  }, [api, isManagerOpen]);
   const [managerLines, setManagerLines] = useState<(LinkLine & { key: string })[]>([]);
   const targets = useMemo(() => (team === null ? [] : managerTargets(team)), [team]);
   const targetKey = targets.map((t) => `${t.kind}:${t.key}`).join("|");
@@ -210,9 +220,9 @@ export function TeamPage() {
 
   const panel = useMemo<PanelContent | null>(() => {
     if (team === null || selection === null) return null;
-    if (selection.kind === "manager") return managerPanel(team, directory);
+    if (selection.kind === "manager") return managerPanel(team, directory, flags);
     return selectedRunner === null ? null : runnerPanel(selectedRunner, detail?.ticketId === selectedRunner.ticket_id ? detail : null, now, directory);
-  }, [team, selection, selectedRunner, detail, now, directory]);
+  }, [team, selection, selectedRunner, detail, now, directory, flags]);
 
   const ticketCard = (ticket: TeamTicket, isUnderRunner = false) => {
     const pairs = isUnderRunner && slotTicketIds.has(ticket.id);
@@ -341,9 +351,10 @@ export function TeamPage() {
   );
 }
 
-function managerPanel(team: Team, directory: RunnerDirectory): PanelContent {
+function managerPanel(team: Team, directory: RunnerDirectory, flags: ManagerFlag[] | null | "failed"): PanelContent {
   const m = team.manager;
   return {
+    flagGroups: managerFlagGroups(flags),
     kind: "Manager",
     title: "Board manager",
     summary: "Team lead for autonomous work. Objectives in order: cost, progress, speed.",

@@ -92,6 +92,10 @@ describe("card top row", () => {
   expect(card.querySelector(".engine-spinner")).toBeNull();
   card = dom({stage: "build", lane: "in_progress", work_model: "gpt-6.1-sol · adversarial review"});
   expect(card.querySelector(".card__activity .miner")?.getAttribute("data-family")).toBe("codex");
+  card = dom({stage: "build", lane: "in_progress", work_model: "qwen3-coder-30b · implement"});
+  const local = card.querySelector(".card__activity .miner");
+  expect(local?.getAttribute("data-family")).toBe("local");
+  expect(local?.querySelectorAll(".miner__fan")).toHaveLength(2);
   // Not while the Windows build server has it, without a live lease, or outside build.
   expect(dom({stage: "build", lane: "in_progress", work_model: "opus · build-server:testing:Windows x64 · awaiting Windows"}).querySelector(".miner")).toBeNull();
   expect(dom({stage: "build", lane: "in_progress", lease: null, work_model: "opus"}).querySelector(".miner")).toBeNull();
@@ -157,6 +161,7 @@ describe("work model signal", () => {
  it("tells Claude models from Codex models", () => {
   for (const name of ["opus", "sonnet", "haiku", "fable", "Claude Opus", "claude-opus-5-5"]) expect(modelFamily(name)).toBe("claude");
   for (const name of ["gpt-6.1-sol", "gpt-6-astra", "Codex (model unavailable)", "o4-mini"]) expect(modelFamily(name)).toBe("codex");
+  for (const name of ["qwen3-coder-30b", "Qwen2.5-Coder-32B-Instruct", "llama-4-scout", "deepseek-coder-v3", "ollama/devstral"]) expect(modelFamily(name)).toBe("local");
   expect(modelFamily("mystery-model")).toBeUndefined();
   expect(modelFamily(undefined)).toBeUndefined();
  });

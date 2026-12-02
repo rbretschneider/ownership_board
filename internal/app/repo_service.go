@@ -186,6 +186,45 @@ func (s *RepoService) IgnoreOverlap(ctx context.Context, actor domain.Actor, rep
 	return repo, added, nil
 }
 
+// SetBuildTargets replaces a repo's build targets: the OS, preset and host
+// capability tags its verification jobs require. A person or the owner's
+// delegate agent may set them; the agent must say why, and the change is
+// logged. Workers read them when they submit a job, so a tag the hosts lack
+// leaves that repo's jobs queued: tag the hosts first. (Ryan, 2026-12-02.)
+func (s *RepoService) SetBuildTargets(ctx context.Context, actor domain.Actor, repoID int64, targets []domain.RepoBuildTarget, reason string) (domain.Repo, error) {
+	if !actor.IsHuman() && !(actor.IsAgent() && actor.IsDelegate) {
+		return domain.Repo{}, domain.Forbiddenf("only a person or the owner's delegate agent can set a repo's build targets")
+	}
+	reason = strings.TrimSpace(reason)
+	if actor.IsAgent() && reason == "" {
+		return domain.Repo{}, domain.Invalidf("reason is required: say why the build targets change")
+	}
+	if len(reason) > maxOverlapIgnoreReason {
+		return domain.Repo{}, domain.Invalidf("reason is at most %d bytes", maxOverlapIgnoreReason)
+	}
+	if targets == nil {
+		targets = []domain.RepoBuildTarget{}
+	}
+	var repo domain.Repo
+	err := s.store.Write(ctx, func(repos Repos) error {
+		var err error
+		if repo, err = repos.CodeRepos().Get(ctx, repoID); err != nil {
+			return err
+		}
+		if err := repo.Restyle(domain.RepoStyle{BuildTargets: &targets}); err != nil {
+			return err
+		}
+		return repos.CodeRepos().SetBuildTargets(ctx, repo)
+	})
+	if err != nil {
+		return domain.Repo{}, err
+	}
+	if s.logger != nil {
+		s.logger.Info("build targets set", "repo", repo.FullName, "targets", repo.BuildTargets, "actor", actor.Name, "reason", reason)
+	}
+	return repo, nil
+}
+
 // Restyle changes a repo's color, description, visibility override or
 // checkpoints.
 func (s *RepoService) Restyle(ctx context.Context, actor domain.Actor, id int64, style domain.RepoStyle) (domain.Repo, error) {

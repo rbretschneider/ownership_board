@@ -1332,13 +1332,27 @@
 .miner--codex .miner__shell { fill: var(--text); }
 .miner--codex .miner__glyph { fill: var(--surface-2); }
 .miner__cursor { animation: miner-blink 1s steps(1) infinite; }
+/* Local model: a graphics card whose fans spin (two blade frames swapping), LED
+   blinking, heat rising between swings. */
+.miner--local .miner__shell { fill: #2f7d5b; }
+.miner--local .miner__bracket { fill: #b4b2a9; }
+.miner--local .miner__fan-well { fill: #141413; }
+.miner--local .miner__blades { fill: #b4b2a9; }
+.miner--local .miner__blades--plus { animation: miner-fan 0.16s steps(1) infinite; }
+.miner--local .miner__blades--cross { animation: miner-fan 0.16s steps(1) infinite; animation-delay: -0.08s; }
+.miner--local .miner__led { fill: #97c459; animation: miner-blink 0.5s steps(1) infinite; }
+.miner--local .miner__contact { fill: #e0b13a; }
+.miner__heat { fill: #ef9f27; opacity: 0; animation: miner-heat 1.4s infinite; }
+.miner__heat--2 { animation-delay: -0.7s; }
+@keyframes miner-fan { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes miner-heat { 0% { opacity: 0; transform: translateY(1px); } 30% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(-2px); } }
 .miner__pick { transform-origin: 16.5px 6.5px; animation: miner-swing 1s cubic-bezier(0.5, 0, 0.6, 1) infinite; }
 .miner__body { animation: miner-bob 1s infinite; }
 @keyframes miner-swing { 0% { transform: rotate(25deg); } 55% { transform: rotate(13deg); } 70% { transform: rotate(129deg); } 80% { transform: rotate(123deg); } 100% { transform: rotate(25deg); } }
 @keyframes miner-bob { 0%, 66%, 100% { transform: translateY(0); } 72% { transform: translateY(0.6px); } }
 @keyframes miner-dirt { 0%, 68% { opacity: 0; transform: translate(0, 0); } 72% { opacity: 1; } 96% { opacity: 0; transform: translate(var(--miner-dx, 2px), -3px); } 100% { opacity: 0; } }
 @keyframes miner-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .miner *, .miner { animation: none !important; } .miner__dirt { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .miner *, .miner { animation: none !important; } .miner__dirt, .miner__heat, .miner__blades--cross { opacity: 0; } }
 
 .card.card--idle { background: color-mix(in srgb, var(--human) 7%, var(--surface-2)); border-color: color-mix(in srgb, var(--human) 22%, var(--border)); }
 
@@ -1862,6 +1876,15 @@ a.runners__next:hover { color: var(--text); }
   text-transform: capitalize;
 }
 
-.runner-name-row { margin-top: 0.75rem; }
-.runner-name-row__controls { display: flex; gap: 0.5rem; align-items: center; }
-.runner-name-row__controls .input { max-width: 16rem; }
+/* Runner names: compact chips by family in Settings; one row per runner in the edit dialog. */
+.settings-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.runner-names__family { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
+.runner-names__family-label { flex-shrink: 0; width: 4.5rem; margin: 0; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: capitalize; }
+.runner-names__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.runner-names__chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-size: 0.8125rem; }
+.runner-names__worker { color: var(--text-faint); font-size: 0.6875rem; }
+.runner-names__editor > div + div { margin-top: 16px; }
+.runner-names__editor .runner-names__family-label { width: auto; margin-bottom: 4px; }
+.runner-name-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 6px; }
+.runner-name-row__worker { color: var(--text-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.team-flags { margin-bottom: 16px; }

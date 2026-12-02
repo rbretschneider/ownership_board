@@ -19,7 +19,7 @@ vi.mock("../../hooks/useEventStream", () => ({
 
 let host: HTMLDivElement;
 let root: Root;
-let api: { team: ReturnType<typeof vi.fn>; ticket: ReturnType<typeof vi.fn> };
+let api: { team: ReturnType<typeof vi.fn>; ticket: ReturnType<typeof vi.fn>; managerFlags: ReturnType<typeof vi.fn> };
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -27,7 +27,13 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  api = { team: vi.fn().mockResolvedValue(teamFixture()), ticket: vi.fn().mockResolvedValue(ticketDetailFixture()) };
+  api = {
+    team: vi.fn().mockResolvedValue(teamFixture()), ticket: vi.fn().mockResolvedValue(ticketDetailFixture()),
+    managerFlags: vi.fn().mockResolvedValue({ flags: [
+      { ticket_id: 49, repo_id: 31, title: "Parameters", stage: "build", kind: "cycling", fingerprint: "cycling:49:x", detail: "same failure twice", handler: "worker" },
+      { ticket_id: 50, repo_id: 31, title: "Snap", stage: "build", kind: "stalled", fingerprint: "stalled:50:x", detail: "no movement for 3h", handler: "manager" },
+    ] }),
+  };
   await act(async () => root.render(<ApiContext.Provider value={api as unknown as BoardApi}><TeamPage /></ApiContext.Provider>));
 });
 
@@ -266,6 +272,17 @@ it("shows the manager's history as headlines, the newest expanded as markdown an
   expect(older!.querySelector(".team-history__plain")?.textContent).toBe("why: too large\naction: parked\nexpect: a follow-up ticket");
   await press("Escape");
   expect(panel()).toBeNull();
+});
+
+it("lists the manager's incidents apart from the flags the tickets' workers handle", async () => {
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Board manager: open history"]')!.click());
+  const text = panel()!.textContent ?? "";
+  expect(api.managerFlags).toHaveBeenCalled();
+  expect(text).toContain("Incidents the manager wakes for");
+  expect(text).toContain("#50 Stalled: no movement for 3h");
+  expect(text.indexOf("#50 Stalled")).toBeLessThan(text.indexOf("Handled by the ticket's worker"));
+  expect(text.indexOf("#49 Cycling")).toBeGreaterThan(text.indexOf("Handled by the ticket's worker"));
+  expect(panel()!.querySelector('a[href="#/t/50"]')).not.toBeNull();
 });
 
 it("keeps focus inside the modal", async () => {
