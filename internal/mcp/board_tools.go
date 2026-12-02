@@ -21,6 +21,8 @@ type Services struct {
 	CI *app.CIService
 	// Jobs reads and edits the repos' flaky-test quarantine lists.
 	Jobs *app.BuildJobService
+	// BuildHosts retags build hosts for the owner's delegate.
+	BuildHosts *app.BuildHostService
 }
 
 // maxToolWaitSeconds keeps a long-polling claim inside typical MCP client
@@ -38,6 +40,7 @@ func BoardTools(services Services) []Tool {
 		managerFlags{services}, answerQuestions{services}, unblockTicket{services},
 		getVerdicts{services}, reportCleanMerge{services}, splitTicket{services},
 		listQuarantine{services}, quarantineTest{services}, ignoreOverlap{services}, rehomeRepo{services},
+		setBuildTargets{services}, setBuildHostCapabilities{services},
 	}, ciTools(services)...)
 }
 

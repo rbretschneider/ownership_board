@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/rbretschneider/ownership_board/internal/domain"
 )
@@ -41,6 +42,88 @@ func (t ignoreOverlap) Call(ctx context.Context, actor domain.Actor, raw json.Ra
 		return fmt.Sprintf("%s already ignores that pattern for overlap (%d patterns).", repo.FullName, len(repo.OverlapIgnore)), nil
 	}
 	return fmt.Sprintf("Added it to %s's overlap ignore list (%d patterns). Held builds that only shared this file can start on their next claim.", repo.FullName, len(repo.OverlapIgnore)), nil
+}
+
+type setBuildTargets struct{ s Services }
+
+func (setBuildTargets) Definition() Definition {
+	return Definition{
+		Name: "set_build_targets",
+		Description: "Replace a repo's build targets: for each, the build host OS, the preset (dotnet, cmake or script) and the capability tags a host must carry to run its verification jobs, " +
+			"such as gl for a GPU or desktop and audio for interactive tests. Workers use them when they submit a job, so tag the hosts first (set_build_host_capabilities), " +
+			"or the repo's jobs wait for a host that never comes. Delegate token (or a person) only, with a reason.",
+		InputSchema: object(map[string]any{
+			"repo_id": prop("integer", "The repo (see list_repos)."),
+			"targets": map[string]any{
+				"type":        "array",
+				"description": "The full list; an empty list removes every target.",
+				"items": object(map[string]any{
+					"os":           prop("string", "windows, linux or macos."),
+					"preset":       prop("string", "dotnet, cmake or script."),
+					"capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Tags a host must carry, for example [\"gl\"]."},
+				}, "os", "preset", "capabilities"),
+			},
+			"reason": prop("string", "Why the targets change, in a sentence."),
+		}, "repo_id", "targets", "reason"),
+	}
+}
+
+func (t setBuildTargets) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	var args struct {
+		RepoID  int64                    `json:"repo_id"`
+		Targets []domain.RepoBuildTarget `json:"targets"`
+		Reason  string                   `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	repo, err := t.s.Repos.SetBuildTargets(ctx, actor, args.RepoID, args.Targets, args.Reason)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s build targets: %s.", repo.FullName, describeTargets(repo.BuildTargets)), nil
+}
+
+func describeTargets(targets []domain.RepoBuildTarget) string {
+	if len(targets) == 0 {
+		return "none"
+	}
+	parts := make([]string, 0, len(targets))
+	for _, target := range targets {
+		parts = append(parts, fmt.Sprintf("%s / %s [%s]", target.OS, target.Preset, strings.Join(target.Capabilities, ", ")))
+	}
+	return strings.Join(parts, "; ")
+}
+
+type setBuildHostCapabilities struct{ s Services }
+
+func (setBuildHostCapabilities) Definition() Definition {
+	return Definition{
+		Name: "set_build_host_capabilities",
+		Description: "Replace a build host's capability tags, such as gl (a GPU with real OpenGL), desktop (an interactive session for UI tests) or audio (playback devices). " +
+			"Jobs that require a tag run only on hosts that carry it. Nothing else about the host changes. Delegate token (or a person) only, with a reason.",
+		InputSchema: object(map[string]any{
+			"host":         prop("string", "The host's name, for example idaho."),
+			"capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The full tag list, for example [\"audio\", \"desktop\", \"dotnet\", \"gl\", \"python\"]."},
+			"reason":       prop("string", "Why the tags change, in a sentence."),
+		}, "host", "capabilities", "reason"),
+	}
+}
+
+func (t setBuildHostCapabilities) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	var args struct {
+		Host         string   `json:"host"`
+		Capabilities []string `json:"capabilities"`
+		Reason       string   `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	host, err := t.s.BuildHosts.SetCapabilities(ctx, actor, args.Host, args.Capabilities, args.Reason)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s now carries [%s].", host.Name, strings.Join(host.Capabilities, ", ")), nil
 }
 
 type rehomeRepo struct{ s Services }
