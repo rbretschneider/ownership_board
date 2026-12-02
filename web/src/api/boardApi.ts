@@ -109,6 +109,8 @@ export interface BoardApi {
   cancelGitHubDevice(flowId: string): Promise<void>;
   connectForgejo(input: ForgejoConnectionInput): Promise<Connection>;
   connectBitbucket(input: BitbucketConnectionInput): Promise<Connection>;
+  /** Turns lending a Forgejo connection's token to board workers on or off. */
+  setAgentAccess(provider: ConnectionProvider, allow: boolean): Promise<Connection>;
   disconnect(provider: ConnectionProvider): Promise<void>;
   tokens(): Promise<Token[]>;
   createToken(name: string, isDelegate: boolean, isManager?: boolean): Promise<CreatedToken>;
@@ -181,6 +183,7 @@ export function createBoardApi(http: HttpClient): BoardApi {
     cancelGitHubDevice: (flowId) => http.request("DELETE", deviceFlowPath(flowId)),
     connectForgejo: (input) => http.request("PUT", "/connections/forgejo", input),
     connectBitbucket: (input) => http.request("PUT", "/connections/bitbucket", input),
+    setAgentAccess: (provider, allow) => http.request("PUT", `/connections/${provider}/agent-access`, { allow_agent_access: allow }),
     disconnect: (provider) => http.request("DELETE", `/connections/${provider}`),
     tokens: () => http.request("GET", "/tokens"),
     createToken: (name, isDelegate, isManager = false) => http.request("POST", "/tokens", { name, is_delegate: isDelegate, is_manager: isManager }),
