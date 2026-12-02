@@ -115,3 +115,28 @@ func TestAgentCredentialNeedsAStoredConnection(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestAgentAccessTurnsOnAndOffWithoutTheToken(t *testing.T) {
+	h := newHarness(t, connections.Policy{})
+	forge := newFakeForgejo(t)
+	repo := h.connectForgejo(forge.URL, false)
+	if _, err := h.service.AgentCredential(h.ctx, worker, repo); err == nil {
+		t.Fatal("lent before the owner allowed it")
+	}
+	view, err := h.service.SetAgentAccess(h.ctx, h.admin, domain.ProviderForgejo, true)
+	if err != nil || !view.AllowAgentAccess {
+		t.Fatalf("turn on: %+v, %v", view, err)
+	}
+	if credential, err := h.service.AgentCredential(h.ctx, worker, repo); err != nil || credential.Token.Reveal() != forgejoCanary {
+		t.Fatalf("after turning on: %v", err)
+	}
+	if view, err = h.service.SetAgentAccess(h.ctx, h.admin, domain.ProviderForgejo, false); err != nil || view.AllowAgentAccess {
+		t.Fatalf("turn off: %+v, %v", view, err)
+	}
+	if _, err := h.service.AgentCredential(h.ctx, worker, repo); err == nil {
+		t.Fatal("still lent after turning off")
+	}
+	if _, err := h.service.SetAgentAccess(h.ctx, h.admin, domain.ProviderGitHub, true); err == nil {
+		t.Fatal("GitHub connections are never lent")
+	}
+}

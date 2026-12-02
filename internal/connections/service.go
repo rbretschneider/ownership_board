@@ -229,6 +229,50 @@ func (s *Service) ConnectBitbucket(ctx context.Context, admin Admin, email, toke
 	return s.connect(ctx, admin, Record{Provider: domain.ProviderBitbucket, Email: cleanEmail, Account: login, AccessToken: secret})
 }
 
+// SetAgentAccess turns the owner's opt-in to lend a Forgejo connection's token to
+// board workers on or off, without pasting the token again (2026-12-01: the switch
+// was only on the reconnect form, and Forgejo shows a token once). A person only;
+// the change is audited.
+func (s *Service) SetAgentAccess(ctx context.Context, admin Admin, provider domain.Provider, allow bool) (View, error) {
+	if err := admin.require(); err != nil {
+		return View{}, err
+	}
+	if provider != domain.ProviderForgejo {
+		return View{}, domain.Invalidf("only a Forgejo connection can be lent to agents")
+	}
+	s.catalog.refreshMu.Lock()
+	record, isStored, err := s.catalog.load(ctx, provider)
+	if err == nil && !isStored {
+		err = domain.NotFoundf("Forgejo is not connected")
+	}
+	if err == nil && record.Status != StatusConnected {
+		err = domain.Conflictf("the Forgejo connection needs reconnecting first")
+	}
+	if err != nil {
+		s.catalog.refreshMu.Unlock()
+		return View{}, err
+	}
+	record.AllowAgentAccess = allow
+	isSaved, err := s.catalog.save(ctx, record, record.Generation)
+	s.catalog.refreshMu.Unlock()
+	if err != nil {
+		return View{}, err
+	}
+	if !isSaved {
+		return View{}, domain.Conflictf("the connection changed while saving; try again")
+	}
+	state := "off"
+	if allow {
+		state = "on"
+	}
+	s.audit(admin, provider, "agent access "+state, "")
+	summaries, err := s.repos.Summaries(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, provider, summaries[provider])
+}
+
 // Disconnect forgets a provider's stored credentials. The provider-side grant
 // stays until the person revokes it there.
 func (s *Service) Disconnect(ctx context.Context, admin Admin, provider domain.Provider) error {

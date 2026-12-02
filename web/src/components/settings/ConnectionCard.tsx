@@ -25,10 +25,24 @@ export function ConnectionCard(props: ConnectionCardProps) {
   const { connection } = props;
   const api = useApi();
   const [isReconnecting, setReconnecting] = useState(false);
+  const [isSavingAccess, setSavingAccess] = useState(false);
+  const [accessError, setAccessError] = useState("");
   const isServerManaged = connection.managed_by === "server_env";
   const needsReconnect = connection.status === "needs_reconnect";
   const syncError = connection.last_sync?.error ?? "";
   const spec = connection.provider === "forgejo" ? FORGEJO_FORM : connection.provider === "bitbucket" ? BITBUCKET_FORM : null;
+
+  const setAgentAccess = async (allow: boolean) => {
+    setSavingAccess(true);
+    setAccessError("");
+    try {
+      props.onConnected(await api.setAgentAccess(connection.provider, allow));
+    } catch (cause) {
+      setAccessError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSavingAccess(false);
+    }
+  };
 
   const reconnect = () => {
     if (connection.provider === "github") {
@@ -48,7 +62,6 @@ export function ConnectionCard(props: ConnectionCardProps) {
             {isServerManaged ? "Set on the server" : describeAccount(connection)}
           </span>
           <span className="muted small">{describeSync(connection)}</span>
-          {connection.allow_agent_access && <span className="muted small">Board agents may use this token</span>}
         </div>
         {statusIcon(needsReconnect, syncError)}
       </div>
@@ -67,6 +80,18 @@ export function ConnectionCard(props: ConnectionCardProps) {
         <p className="connection__problem">Last sync failed: {syncError}</p>
       )}
       {isServerManaged && <p className="field__hint">Configured with environment variables on the server; change it there.</p>}
+      {connection.provider === "forgejo" && !isServerManaged && !needsReconnect && (
+        <div className="field">
+          <label className="switch" htmlFor="forgejo-agent-access">
+            <input id="forgejo-agent-access" type="checkbox" role="switch" className="switch__input" checked={connection.allow_agent_access}
+              disabled={isSavingAccess} aria-describedby="forgejo-agent-access-hint" onChange={(e) => void setAgentAccess(e.target.checked)} />
+            <span className="switch__track" aria-hidden="true" />
+            <span className="switch__label">{isSavingAccess ? "Saving…" : "Board agents may use this token"}</span>
+          </label>
+          <p id="forgejo-agent-access-hint" className="field__hint">{FORGEJO_FORM.option?.hint}</p>
+          {accessError !== "" && <p className="connection__problem" role="alert">Couldn't change agent access: {accessError}</p>}
+        </div>
+      )}
       <div className="row-actions connection__actions">
         {!isServerManaged && (
           <button type="button" className="button button--ghost button--small" onClick={props.onDisconnect} disabled={props.isSyncing}>

@@ -20,6 +20,7 @@ func (s *server) connectionRoutes(rt *router) {
 	rt.human("POST /api/v1/connections/github/device/{flow}/confirm", s.confirmGitHub)
 	rt.human("DELETE /api/v1/connections/github/device/{flow}", s.cancelGitHub)
 	rt.human("PUT /api/v1/connections/forgejo", s.connectForgejo)
+	rt.human("PUT /api/v1/connections/{provider}/agent-access", s.setAgentAccess)
 	rt.human("PUT /api/v1/connections/bitbucket", s.connectBitbucket)
 	rt.human("DELETE /api/v1/connections/{provider}", s.disconnect)
 }
@@ -119,6 +120,21 @@ func (s *server) connectForgejo(w http.ResponseWriter, r *http.Request, who call
 	}
 	input := connections.ForgejoInput{BaseURL: body.BaseURL, Token: body.Token, AllowAgentAccess: body.AllowAgentAccess}
 	view, err := s.deps.Connections.ConnectForgejo(r.Context(), adminOf(who), input)
+	return respondConnection(w, view, err)
+}
+
+// setAgentAccess turns lending a connection's token to board workers on or off.
+func (s *server) setAgentAccess(w http.ResponseWriter, r *http.Request, who caller) error {
+	var body struct {
+		Allow *bool `json:"allow_agent_access"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		return err
+	}
+	if body.Allow == nil {
+		return domain.Invalidf("allow_agent_access is required")
+	}
+	view, err := s.deps.Connections.SetAgentAccess(r.Context(), adminOf(who), domain.Provider(r.PathValue("provider")), *body.Allow)
 	return respondConnection(w, view, err)
 }
 
