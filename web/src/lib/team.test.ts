@@ -21,6 +21,13 @@ describe("runner labels", () => {
     expect(runnerEngine({ name: "@worker/7/codex_2", model: "" })).toBe("Codex");
   });
 
+  it("names a local-model runner and its hand-off to a hosted model", () => {
+    expect(runnerEngine({ name: "@worker/7/local_1", model: "qwen3-coder-30b" })).toBe("Local · qwen3-coder-30b");
+    expect(runnerEngine({ name: "@worker/7/qwen_1", model: "" })).toBe("Local");
+    expect(runnerEngine({ name: "@worker/7/local_1", model: "opus" })).toBe("Local · opus · escalated to Claude");
+    expect(runnerPool({ name: "@worker/7/local_1", model: "qwen3-coder-30b" })).toBe("Local runner");
+  });
+
   it("turns build-server markers and raw signals into one readable line", () => {
     expect(humanizeDoing("build-server:testing:Windows x64 · awaiting Windows")).toBe("Windows x64 build testing");
     expect(humanizeDoing("repairing the release workflow")).toBe("Repairing the release workflow");
