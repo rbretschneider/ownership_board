@@ -17,14 +17,23 @@ export function parseWorkModel(workModel: string | undefined): WorkModel | undef
   return { name: head };
 }
 
-export type ModelFamily = "claude" | "codex";
+/** "local" is an open-weights model the board's own hardware runs (Qwen, Llama, ...). */
+export type ModelFamily = "claude" | "codex" | "local";
+
+const LOCAL_MODEL = /\b(qwen|llama|codellama|mistral|mixtral|devstral|deepseek|gemma|phi|starcoder|granite|ollama|vllm|local)/i;
 
 /** Which model family a reported model name belongs to, or undefined when unknown. */
 export function modelFamily(name: string | undefined): ModelFamily | undefined {
   if (!name) return undefined;
   if (/\b(claude|opus|sonnet|haiku|fable)\b/i.test(name)) return "claude";
   if (/\b(codex|gpt)\b|^gpt-|^o\d/i.test(name)) return "codex";
+  if (LOCAL_MODEL.test(name)) return "local";
   return undefined;
+}
+
+/** The family as people read it: "Claude", "Codex" or "Local". */
+export function familyLabel(family: ModelFamily | undefined): string {
+  return family === "claude" ? "Claude" : family === "codex" ? "Codex" : family === "local" ? "Local" : "";
 }
 
 /** "Windows x64" reads as "Win x64" inside a compact status pill. */
