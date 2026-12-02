@@ -84,6 +84,7 @@ func build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*applic
 	jobs.StorageLimit = cfg.BuildBundleLimit
 	jobs.Board = board
 	services.Jobs = jobs
+	services.BuildHosts = app.NewBuildHostService(db, systemClock, logger, boardNotifier(cfg))
 	if err = jobs.RecoverStorage(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("recover bundle storage: %w", err)
@@ -106,7 +107,7 @@ func build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*applic
 		BuildJobs:     jobs,
 		Verdicts:      services.Verdicts,
 		CI:            services.CI,
-		BuildHosts:    app.NewBuildHostService(db, systemClock, logger, boardNotifier(cfg)),
+		BuildHosts:    services.BuildHosts,
 		Board:         services.Board, Agents: services.Agents, Repos: services.Repos,
 		Connections: connections.NewService(catalog, services.Repos, boardNotifier(cfg), connectionPolicy(cfg)),
 		Auth:        authService, OIDC: auth.NewOIDC(oidcConfig(cfg), authService),
