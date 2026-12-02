@@ -178,6 +178,14 @@ closes a seam.
 | Cause | The workers' egress fence allows only listed LAN addresses, and the new forge was not on the list. The worker discarded git's error text, so the logs gave no clue. The same fetch from a throwaway container worked, which pointed at the cache, not the network. Once the fence was open, the next failure was a handed-over worktree whose origin still named the old forge. |
 | Fix | The new forge is open to the worker's supervisor process only (the model user stays fenced). Failed git calls now carry git's own error. Handed-over worktrees from the same repo on its old host are accepted. **Lesson:** a repo move touches every network fence between the workers and the forge, and a failure report that drops the tool's own error text costs an hour of guessing. |
 
+### A green build, then nothing
+
+| | |
+|---|---|
+| Symptom | On the new Windows VM host, every mix3rr verification ended "infrastructure" right after a green Release build. No test ran. The worker filed a repair ticket against the repo's harness. |
+| Cause | The agent ran a whole assignment in one Windows Job Object. After `dotnet build`, Windows refused to put `dotnet test` into that same job ("access denied"). The agent wrote the real error only to `agent-error.txt` in the host's job folder, so the board report stopped at the build. Before that, the host's first jobs came from repos whose targets had no capability tags; with no tags, they matched the new host. It took MakerCAD jobs it could not run and recorded failed verdicts. |
+| Fix | Each command now gets a fresh job (PR 171). New MakerCAD jobs require `gl`. Separately, desktop UI tests on Windows hosts need runners started via `conhost.exe --headless`, so no visible console window holds the foreground. Stopping a scheduled runner task kills only its first process: kill the whole old tree, or two runners serve one registration. **Lessons:** put an "infrastructure" cause in the report the worker sees, not only in a host file. Tag every target before adding a host. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
