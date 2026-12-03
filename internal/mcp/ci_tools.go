@@ -16,7 +16,7 @@ import (
 
 // ciTools returns the CI tools.
 func ciTools(services Services) []Tool {
-	return []Tool{ciStatus{services}, ciFailedLog{services}, ciRerun{services}, ciCancel{services}}
+	return []Tool{ciStatus{services}, ciFailedLog{services}, ciRerun{services}, ciCancel{services}, requeueBuildJob{services}}
 }
 
 type ciTargetArgs struct {

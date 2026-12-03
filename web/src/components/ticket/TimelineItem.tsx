@@ -141,6 +141,11 @@ function describe(entry: TimelineEntry, lanes: Lane[], stages: Stage[]): string 
 
 /** A CI action taken through the board: data {action, run_id, job_id, workflow}. */
 function describeCIAction(entry: TimelineEntry): string {
+  if (entry.data["action"] === "requeue_build") {
+    const os = typeof entry.data["os"] === "string" && entry.data["os"] !== "" ? `${entry.data["os"]} ` : "";
+    const sha = typeof entry.data["head_sha"] === "string" ? ` of ${entry.data["head_sha"].slice(0, 7)}` : "";
+    return `re-queued the ${os}build job${sha}`;
+  }
   const workflow = typeof entry.data["workflow"] === "string" && entry.data["workflow"] !== "" ? ` (${entry.data["workflow"]})` : "";
   const run = `CI run ${String(entry.data["run_id"] ?? "?")}${workflow}`;
   switch (entry.data["action"]) {

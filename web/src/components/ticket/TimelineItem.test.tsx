@@ -45,3 +45,8 @@ it("says which job of a CI run was re-run", async () => {
   const text = await renderEntry(ciEntry({ action: "rerun_job", run_id: 42, job_id: 7, workflow: "" }));
   expect(text).toContain("re-ran job 7 of CI run 42");
 });
+
+it("says which build job was re-queued", async () => {
+  const text = await renderEntry(ciEntry({ action: "requeue_build", job_id: "abc", head_sha: "4ba14a0deadbeef", os: "windows" }));
+  expect(text).toContain("re-queued the windows build job of 4ba14a0");
+});
