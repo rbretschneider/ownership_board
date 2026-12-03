@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,7 +63,7 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 	if err != nil {
 		return nil, err
 	}
-	slotsFull, err := autonomousSlotsFull(ctx, repos)
+	fullRepos, err := autonomousFullRepos(ctx, repos, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 		if err != nil {
 			return nil, err
 		}
-		held, err := boardHold(ctx, repos, summary.Ticket, slotsFull)
+		held, err := boardHold(ctx, repos, summary.Ticket, slices.Contains(fullRepos, summary.Ticket.RepoID))
 		if err != nil {
 			return nil, err
 		}
@@ -86,13 +87,13 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 }
 
 // boardHold says why claim_work would not hand the ticket out right now
-// through no fault of its own: a full autonomous in-flight cap for a ticket
-// in Ready, or a file overlap with a build under way for an unstarted build.
-func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, slotsFull bool) (string, error) {
+// through no fault of its own: its repo at the autonomous in-flight limit for a
+// ticket in Ready, or a file overlap with a build under way for an unstarted build.
+func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, repoFull bool) (string, error) {
 	switch ticket.Stage {
 	case domain.StageReady:
-		if slotsFull {
-			return "every autonomous slot is in use", nil
+		if repoFull {
+			return "its repo has every autonomous slot in use", nil
 		}
 	case domain.StageBuild:
 		held, err := heldByOverlap(ctx, repos, ticket)

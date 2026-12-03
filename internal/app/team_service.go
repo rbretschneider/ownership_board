@@ -93,15 +93,17 @@ type Team struct {
 	Tickets    []TeamTicket
 	Hosts      []BuildHostRunner
 	QueuedByOS map[domain.BuildHostOS]int
-	// Claims is how full the autonomous in-flight cap is: when InFlight
-	// reaches Cap, idle runners poll and get nothing from Ready.
+	// Claims is how full the per-repo autonomous in-flight limit is: a repo in
+	// FullRepos gets no new autonomous story from Ready.
 	Claims TeamClaims
 }
 
-// TeamClaims is the autonomous in-flight count against its cap.
+// TeamClaims is the autonomous in-flight count, the per-repo limit, and the
+// repos at that limit.
 type TeamClaims struct {
-	InFlight int
-	Cap      int
+	InFlight  int
+	Cap       int
+	FullRepos []string
 }
 
 // WorkerIdlePoll is how long an idle worker waits between claims: the
@@ -160,6 +162,21 @@ func (s *BoardService) Team(ctx context.Context) (Team, error) {
 			return err
 		}
 		team.Claims = TeamClaims{InFlight: inFlight, Cap: settings.AutonomousInFlightCap}
+		full, err := autonomousFullRepos(ctx, repos, settings)
+		if err != nil {
+			return err
+		}
+		for _, id := range full {
+			name := "tickets without a repo"
+			if id != 0 {
+				repo, err := repos.CodeRepos().Get(ctx, id)
+				if err != nil {
+					return err
+				}
+				name = repo.FullName
+			}
+			team.Claims.FullRepos = append(team.Claims.FullRepos, name)
+		}
 		team.Hosts, team.QueuedByOS, err = loadHostRunners(ctx, repos, true)
 		return err
 	})

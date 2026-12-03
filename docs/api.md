@@ -192,9 +192,12 @@ without a repo.
 A claim takes tickets in this order: stage `build`, `design`, `refine`, then
 `ready`. It never returns a ticket with open questions, a blocked ticket, or
 a ticket in `spec_review`, `design_review`, `pr`, `done` or `deployed`, and never a
-ticket whose `waiting_on` is not empty. While as many autonomous tickets as
-`autonomous_in_flight_cap` allows are in `design` or `build`, it takes no
-autonomous ticket from `ready` (other tickets still come through). Claiming
+ticket whose `waiting_on` is not empty. While a repo has as many autonomous
+tickets as `autonomous_in_flight_cap` allows in `design` or `build`, it takes no
+autonomous ticket of that repo from `ready` (other repos' tickets, and other
+tickets, still come through). Within a stage, of the first 20 claimable tickets
+in rank order, the one whose repo has the fewest tickets held by a worker goes
+first, so every repo gets workers. Claiming
 from `ready` moves the ticket to `design`.
 
 Filing an autonomous ticket answers `409` once the same token has filed 50 in

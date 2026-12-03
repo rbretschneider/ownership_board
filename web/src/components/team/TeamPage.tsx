@@ -112,15 +112,14 @@ export function TeamPage() {
     }
     return out;
   }, [team, ticketsByRunner]);
-  // An idle runner counts down to its next claim and, when the autonomous
-  // in-flight cap is full, says that is why it takes nothing from Ready.
+  // An idle runner counts down to its next claim and names the repos at the
+  // per-repo in-flight limit, whose new stories it cannot take from Ready.
   const idlePoll = useMemo(() => {
     if (team?.idle_poll_seconds === undefined) return undefined;
-    const claims = team.claims;
-    const capFull = claims !== undefined && claims.cap > 0 && claims.in_flight >= claims.cap;
+    const full = team.claims?.full_repos ?? [];
     return {
       seconds: team.idle_poll_seconds,
-      blocked: capFull ? `In-flight cap full: ${claims.in_flight} of ${claims.cap} tickets being worked` : "",
+      blocked: full.length > 0 ? `In-flight limit (${team.claims!.cap} per repo) reached for ${full.join(", ")}` : "",
     };
   }, [team]);
   /** Each waiting ticket's queued job, so its card under "Waiting for a build slot" can offer Cancel. */

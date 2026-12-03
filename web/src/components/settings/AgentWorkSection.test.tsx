@@ -140,6 +140,6 @@ it("lets the owner raise the in-progress limit and shows the saved value", async
  await act(async () => { raise.click(); });
  expect(editSettings).toHaveBeenCalledWith({autonomous_in_flight_cap: 8});
  expect(host.querySelector<HTMLInputElement>('input[id$="-in-flight-cap"]')?.value).toBe("8");
- expect(host.textContent).toContain("Up to 8 autonomous tickets in design or build");
+ expect(host.textContent).toContain("Up to 8 autonomous tickets per repo in design or build");
  await act(async () => root.unmount());
 });

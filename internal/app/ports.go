@@ -58,7 +58,11 @@ type TicketFilter struct {
 	// ExcludeAutonomous leaves out autonomous stories, whatever the scope.
 	// Autonomous bugs stay: they repair main, which the stories in flight
 	// usually need before they can merge.
-	ExcludeAutonomous     bool
+	ExcludeAutonomous bool
+	// AutonomousFullRepoIDs leaves out the autonomous stories of these repos
+	// (0 for tickets without a repo): each is at its in-flight limit. Bugs and
+	// pipeline stories stay, as with ExcludeAutonomous.
+	AutonomousFullRepoIDs []int64
 	ExcludeWindowsWaiting bool
 	// ExcludeBuildingOnHost leaves out tickets whose build-host job is still
 	// queued or running: the worker released them to take other work, and the
@@ -92,6 +96,11 @@ type TicketRepository interface {
 	// CountInFlightAutonomous counts autonomous tickets in design or build,
 	// in any repo, whether leased, blocked or waiting.
 	CountInFlightAutonomous(ctx context.Context) (int, error)
+	// InFlightAutonomousByRepo counts the same tickets per repo (0 for
+	// tickets without one).
+	InFlightAutonomousByRepo(ctx context.Context) (map[int64]int, error)
+	// LeasedByRepo counts tickets a worker holds a live lease on, per repo.
+	LeasedByRepo(ctx context.Context, now time.Time) (map[int64]int, error)
 	// CountAutonomousFiledSince counts autonomous tickets createdBy filed
 	// after since.
 	CountAutonomousFiledSince(ctx context.Context, createdBy string, since time.Time) (int, error)

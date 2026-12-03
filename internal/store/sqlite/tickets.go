@@ -150,6 +150,40 @@ func (r ticketRepo) CountInFlightAutonomous(ctx context.Context) (int, error) {
 		         WHERE r.from_id = tickets.id AND r.kind = 'depends_on' AND `+unmetDependency+`))`)
 }
 
+// InFlightAutonomousByRepo counts the tickets CountInFlightAutonomous counts,
+// per repo (0 for tickets without one).
+func (r ticketRepo) InFlightAutonomousByRepo(ctx context.Context) (map[int64]int, error) {
+	return countByRepo(ctx, r.q, `SELECT COALESCE(repo_id, 0), COUNT(*) FROM tickets WHERE is_autonomous = 1 AND stage IN ('design', 'build')
+		AND NOT (stage = 'build' AND branch = '' AND EXISTS (SELECT 1 FROM relations r JOIN tickets dep ON dep.id = r.to_id
+		         WHERE r.from_id = tickets.id AND r.kind = 'depends_on' AND `+unmetDependency+`))
+		GROUP BY COALESCE(repo_id, 0)`)
+}
+
+// LeasedByRepo counts the tickets a worker holds a live lease on, per repo
+// (0 for tickets without one).
+func (r ticketRepo) LeasedByRepo(ctx context.Context, now time.Time) (map[int64]int, error) {
+	return countByRepo(ctx, r.q, `SELECT COALESCE(repo_id, 0), COUNT(*) FROM tickets
+		WHERE lease_holder <> '' AND lease_expires_at > ? GROUP BY COALESCE(repo_id, 0)`, formatTime(now))
+}
+
+func countByRepo(ctx context.Context, q querier, query string, args ...any) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int64]int{}
+	for rows.Next() {
+		var repo int64
+		var n int
+		if err := rows.Scan(&repo, &n); err != nil {
+			return nil, err
+		}
+		counts[repo] = n
+	}
+	return counts, rows.Err()
+}
+
 // CountAutonomousFiledSince compares stored times as text, which is correct
 // because they are fixed-width UTC.
 func (r ticketRepo) CountAutonomousFiledSince(ctx context.Context, createdBy string, since time.Time) (int, error) {
@@ -173,7 +207,7 @@ func ticketValues(t domain.Ticket) []any {
 // constant fragments are generated; every value travels as a bound argument.
 func filterClause(filter app.TicketFilter) (string, []any) {
 	clause, args := scopeClause(filter)
-	if filter.ExcludeAutonomous {
+	if filter.ExcludeAutonomous || len(filter.AutonomousFullRepoIDs) > 0 {
 		// Bugs repair main, which held-back stories need before they can merge, and
 		// pipeline stories (CI, verification) speed up every other ticket, so neither
 		// waits for an autonomous slot (2026-12-01: #326, a 20-minute verification
@@ -182,6 +216,13 @@ func filterClause(filter app.TicketFilter) (string, []any) {
 		for _, prefix := range domain.PipelinePathPrefixes {
 			clause += " OR instr(spec, ?) > 0"
 			args = append(args, "`"+prefix)
+		}
+		if !filter.ExcludeAutonomous {
+			// Only repos at their in-flight limit hold their autonomous stories back.
+			clause += " OR COALESCE(repo_id, 0) NOT IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(filter.AutonomousFullRepoIDs)), ", ") + ")"
+			for _, id := range filter.AutonomousFullRepoIDs {
+				args = append(args, id)
+			}
 		}
 		clause += ")"
 	}

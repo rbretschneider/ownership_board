@@ -935,8 +935,8 @@ export interface Team {
   queued_by_os: Partial<Record<BuildHostOS, number>>;
   /** The repos' GitHub Actions runners as the merge sweep last sampled them; absent from older servers. */
   ci_runners?: CIRunners;
-  /** Autonomous tickets in design or build against the cap; at the cap, idle runners get nothing from Ready. Absent from older servers. */
-  claims?: { in_flight: number; cap: number };
+  /** Autonomous tickets in design or build, the per-repo limit, and the repos at it (their new stories wait in Ready). Absent from older servers. */
+  claims?: { in_flight: number; cap: number; full_repos?: string[] };
   /** How long an idle runner waits between claims. Absent from older servers. */
   idle_poll_seconds?: number;
 }
