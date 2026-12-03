@@ -14,6 +14,7 @@ func (s *server) buildJobRoutes(rt *router) {
 	rt.agentOnly("POST /api/v1/build-jobs", s.submitBuildJob)
 	rt.agentOnly("GET /api/v1/build-jobs/{id}", s.getBuildJob)
 	rt.human("POST /api/v1/build-jobs/{id}/cancel", s.cancelBuildJob)
+	rt.anyone("POST /api/v1/tickets/{id}/build-jobs/requeue", s.requeueBuildJob)
 	rt.signedHostLimit("POST /api/v1/build-host/claim", false, 4096, s.claimBuildJob)
 	rt.signedHostLimit("GET /api/v1/build-host/jobs/{id}/bundle", false, 0, s.getBuildBundle)
 	rt.signedHostLimit("POST /api/v1/build-host/jobs/{id}/progress", false, 96*1024, s.progressBuildJob)
@@ -136,6 +137,27 @@ func (s *server) getBuildJob(w http.ResponseWriter, r *http.Request, _ caller) e
 }
 func (s *server) cancelBuildJob(w http.ResponseWriter, r *http.Request, who caller) error {
 	j, e := s.deps.BuildJobs.Cancel(r.Context(), who.user.IsAdmin, r.PathValue("id"))
+	if e != nil {
+		return e
+	}
+	writeJSON(w, 200, j)
+	return nil
+}
+// requeueBuildJob sends a ticket's failed build job back to the queue after an
+// infrastructure fix: body {job_id (optional), reason}.
+func (s *server) requeueBuildJob(w http.ResponseWriter, r *http.Request, who caller) error {
+	id, e := pathID(r, "id")
+	if e != nil {
+		return e
+	}
+	var body struct {
+		JobID  string `json:"job_id"`
+		Reason string `json:"reason"`
+	}
+	if e = decodeJSON(w, r, &body); e != nil {
+		return e
+	}
+	j, e := s.deps.BuildJobs.Requeue(r.Context(), who.actor, id, body.JobID, body.Reason)
 	if e != nil {
 		return e
 	}

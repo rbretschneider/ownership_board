@@ -131,6 +131,8 @@ const (
 	CIActionRerunRun CIActionKind = "rerun_run"
 	CIActionRerunJob CIActionKind = "rerun_job"
 	CIActionCancel   CIActionKind = "cancel_run"
+	// CIActionRequeueBuild sends a failed board build job back to the queue.
+	CIActionRequeueBuild CIActionKind = "requeue_build"
 )
 
 // TimelineCI records a CI action taken through the board, data {action,

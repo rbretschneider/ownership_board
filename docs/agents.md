@@ -341,6 +341,7 @@ for the permissions it needs):
 | `ci_failed_log` | a job's failed steps and the end of its log, as untrusted data |
 | `ci_rerun` | re-run a completed run (its failed jobs, or all of it when it was cancelled), or one job |
 | `ci_cancel` | cancel a run that a newer push replaced |
+| `requeue_build_job` | send a ticket's failed board build job (Windows or Linux verification on a build host) back to the queue after an infrastructure fix, so the same commit is verified again without an empty commit: only the newest commit's job, while its bundle is kept, at most 3 runs |
 
 The board enforces these rules itself, whatever the prompt says:
 - it never cancels a run on its branch's current head, and refuses when it
