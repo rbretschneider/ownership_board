@@ -94,9 +94,14 @@ The rules are the same as on GitHub, read from Forgejo's API:
 | Unresolved and manual-check markers | the PR body, as on GitHub |
 | Merge | a merge commit of exactly the head that was checked (`head_commit_id`). Forgejo enforces branch protection on the merge itself. |
 
-What Forgejo has no API for, and therefore never happens there: reading CI
-job logs (repair passes see the failing check names without a log tail),
-re-running or cancelling CI from the board, and listing runners.
+CI runs, jobs, job logs, re-runs, cancelling and runners use Forgejo's
+`/actions` API (`runs`, `runs/{id}/jobs`, `jobs/{id}/logs`,
+`runs/{id}/rerun|cancel`, `jobs/{id}/rerun`, `runners`). A run still waiting
+for a runner shows as queued, with its jobs, so a stuck queue is visible.
+The token needs repository write access for re-runs and cancelling. Older
+Forgejo and Gitea servers without `/actions/runs` fall back to the action
+task listing, which only shows started jobs; there, logs, re-runs,
+cancelling and runners are refused with a pointer to the web UI.
 
 ### Set up each repo
 

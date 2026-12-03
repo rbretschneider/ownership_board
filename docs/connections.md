@@ -110,7 +110,7 @@ What Forgejo cannot do, and how the board handles it:
 | Checks for a commit | combined commit status (`/commits/{sha}/status`) | each Actions job is a status context; branch-protection required contexts that never reported show as *expected* |
 | Reviews | `/pulls/{n}/reviews` | latest non-dismissed review per reviewer; any *request changes* blocks |
 | Merge | `POST /pulls/{n}/merge` with `head_commit_id` | merges only the exact head that was checked; Forgejo enforces branch protection |
-| CI job logs, re-run, cancel, runners | no API | refused with "do it in the Forgejo web UI"; repair passes get no log tail |
+| CI runs, job logs, re-run, cancel, runners | `/actions/runs`, `runs/{id}/jobs`, `jobs/{id}/logs`, `runs/{id}/rerun\|cancel`, `jobs/{id}/rerun`, `runners` | queued runs show with their jobs; servers without `/actions/runs` fall back to the task listing and refuse the rest with "do it in the Forgejo web UI" |
 | GitHub-only waivers (GL runner session, known-blocker tests) | n/a | never apply to Forgejo PRs |
 
 ## Storage
