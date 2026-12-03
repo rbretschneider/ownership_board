@@ -125,10 +125,11 @@ Two more rules hold a ticket back without moving it:
   Ready) and shows `Waiting on #B`. Once every ticket it depends on reaches
   `done`, the next claim takes it in normal order.
 - **In-flight cap.** The board setting `autonomous_in_flight_cap` (1 to 10,
-  default 1) counts autonomous tickets in `design` or `build`, board-wide,
-  including blocked ones and ones whose lease has expired. While the count is
-  at the cap, the `ready` step skips autonomous stories and goes on to
-  ordinary ones. Autonomous bugs are never skipped: they repair main, which
+  default 1) counts autonomous tickets in `design` or `build` per repo,
+  including blocked ones and ones whose lease has expired. While a repo's count
+  is at the cap, the `ready` step skips that repo's autonomous stories and goes
+  on to other repos' and ordinary ones, so one busy repo never holds the rest
+  back. Autonomous bugs are never skipped: they repair main, which
   the stories in flight usually need before they can merge. `design` and
   `build` are never skipped, so an autonomous ticket already in flight with
   an expired lease is claimed again. An autonomous ticket in `design` or

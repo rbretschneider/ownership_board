@@ -27,7 +27,9 @@ type teamDTO struct {
 
 type teamClaimsDTO struct {
 	InFlight int `json:"in_flight"`
-	Cap      int `json:"cap"`
+	// Cap is the per-repo limit; FullRepos are the repos at it.
+	Cap       int      `json:"cap"`
+	FullRepos []string `json:"full_repos"`
 }
 
 type teamManagerDTO struct {
@@ -142,7 +144,7 @@ func toTeam(team app.Team) teamDTO {
 		ObservedAt: team.ObservedAt, Manager: toTeamManager(team.Manager),
 		Runners: make([]teamRunnerDTO, 0, len(team.Runners)), Tickets: make([]teamTicketDTO, 0, len(team.Tickets)),
 		BuildHosts: make([]teamBuildHostDTO, 0, len(team.Hosts)), QueuedByOS: team.QueuedByOS,
-		Claims:          teamClaimsDTO{InFlight: team.Claims.InFlight, Cap: team.Claims.Cap},
+		Claims:          teamClaimsDTO{InFlight: team.Claims.InFlight, Cap: team.Claims.Cap, FullRepos: nonNil(team.Claims.FullRepos)},
 		IdlePollSeconds: int(app.WorkerIdlePoll / time.Second),
 	}
 	for _, runner := range team.Runners {

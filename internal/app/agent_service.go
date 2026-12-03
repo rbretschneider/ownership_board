@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/rbretschneider/ownership_board/internal/domain"
@@ -222,16 +223,22 @@ func (s *AgentService) nextClaimable(ctx context.Context, repos Repos, request c
 		// a bug that repairs main sat unclaimed). It comes back once the job reports.
 		filter.ExcludeBuildingOnHost = stage == domain.StageBuild
 		if stage == domain.StageReady {
-			isFull, err := autonomousSlotsFull(ctx, repos)
+			full, err := autonomousFullRepos(ctx, repos, settings)
 			if err != nil {
 				return domain.Ticket{}, false, err
 			}
-			filter.ExcludeAutonomous = isFull
+			filter.AutonomousFullRepoIDs = full
 		}
-		// Builds: the first startable one in rank order, unless a hot ticket (HotBuildAttempts
-		// or more passes at the code) is startable further down; that one goes first.
-		var first *domain.Ticket
-		for skipped := 0; ; skipped++ {
+		// Requested deployments go in rank order. Every other stage shares the workers
+		// across repos (2026-12-03, owner: one repo took every worker while two others
+		// "have been festering for days"): of the first fairCandidates in rank order, the
+		// one whose repo has the fewest tickets held by a worker goes first.
+		limit := fairCandidates
+		if stage == domain.StageDeploying {
+			limit = 1
+		}
+		var candidates []domain.Ticket
+		for len(candidates) < limit {
 			ticket, isFound, err := repos.Tickets().NextClaimable(ctx, stage, filter, s.clock.Now())
 			if err != nil {
 				return domain.Ticket{}, false, err
@@ -239,39 +246,74 @@ func (s *AgentService) nextClaimable(ctx context.Context, repos Repos, request c
 			if !isFound {
 				break
 			}
-			if stage != domain.StageBuild {
-				return ticket, true, nil
-			}
-			if skipped >= maxOverlapSkips {
-				if first != nil {
-					return *first, true, nil
-				}
-				return ticket, true, nil
-			}
-			held, err := heldByOverlap(ctx, repos, ticket)
+			candidates = append(candidates, ticket)
+			filter.ExcludeIDs = append(filter.ExcludeIDs, ticket.ID)
+		}
+		if len(candidates) == 0 {
+			continue
+		}
+		pool := candidates
+		if stage == domain.StageBuild {
+			// Builds: one sharing files with a build under way waits, and a hot ticket
+			// (HotBuildAttempts or more passes at the code) goes before the rest.
+			pool, err = startableBuilds(ctx, repos, candidates)
 			if err != nil {
 				return domain.Ticket{}, false, err
 			}
-			if !held {
-				hot, err := isHot(ctx, repos, ticket.ID)
-				if err != nil {
-					return domain.Ticket{}, false, err
-				}
-				if hot {
-					return ticket, true, nil
-				}
-				if first == nil {
-					startable := ticket
-					first = &startable
-				}
+			if len(pool) == 0 {
+				continue
 			}
-			filter.ExcludeIDs = append(filter.ExcludeIDs, ticket.ID)
 		}
-		if first != nil {
-			return *first, true, nil
+		leased, err := repos.Tickets().LeasedByRepo(ctx, s.clock.Now())
+		if err != nil {
+			return domain.Ticket{}, false, err
 		}
+		return fairest(pool, leased), true, nil
 	}
 	return domain.Ticket{}, false, nil
+}
+
+// fairCandidates bounds how many claimable tickets of one stage a claim weighs
+// across repos (and so how many held-back builds it looks past).
+const fairCandidates = 20
+
+// startableBuilds drops the builds held back for sharing files with a build
+// under way and, when any is hot, keeps only the hot ones, in rank order.
+func startableBuilds(ctx context.Context, repos Repos, candidates []domain.Ticket) ([]domain.Ticket, error) {
+	var startable, hot []domain.Ticket
+	for _, ticket := range candidates {
+		held, err := heldByOverlap(ctx, repos, ticket)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			continue
+		}
+		isHotTicket, err := isHot(ctx, repos, ticket.ID)
+		if err != nil {
+			return nil, err
+		}
+		if isHotTicket {
+			hot = append(hot, ticket)
+		}
+		startable = append(startable, ticket)
+	}
+	if len(hot) > 0 {
+		return hot, nil
+	}
+	return startable, nil
+}
+
+// fairest picks the ticket whose repo has the fewest tickets held by a worker,
+// the earliest in rank order on a tie. pool is in rank order and not empty.
+func fairest(pool []domain.Ticket, leased map[int64]int) domain.Ticket {
+	best := pool[0]
+	for _, ticket := range pool[1:] {
+		if leased[ticket.RepoID] < leased[best.RepoID] {
+			best = ticket
+		}
+	}
+	return best
 }
 
 // HotBuildAttempts is the build-attempt count (the card's Build badge) at which a ticket
@@ -289,9 +331,6 @@ func isHot(ctx context.Context, repos Repos, ticketID int64) (bool, error) {
 	}
 	return domain.CountStageAttempts(entries).Build >= HotBuildAttempts, nil
 }
-
-// maxOverlapSkips bounds how many held-back builds one claim looks past.
-const maxOverlapSkips = 20
 
 // heldByOverlap reports whether a build that has not started yet shares
 // files with a build already under way in its repo (one with a branch, or
@@ -396,20 +435,25 @@ func waitsAhead(other, ticket domain.Ticket) bool {
 	return other.Rank < ticket.Rank || (other.Rank == ticket.Rank && other.ID < ticket.ID)
 }
 
-// autonomousSlotsFull reports whether as many autonomous tickets as the
-// board allows are already in design or build. Only a claim from Ready puts
-// an autonomous ticket in flight, so only that claim is held back; one
-// already in flight can always be picked up again.
-func autonomousSlotsFull(ctx context.Context, repos Repos) (bool, error) {
-	settings, err := loadSettings(ctx, repos)
+// autonomousFullRepos lists the repos (0 for tickets without one) that have as
+// many autonomous tickets in design or build as the board allows per repo.
+// Only a claim from Ready puts an autonomous ticket in flight, so only that
+// claim is held back; one already in flight can always be picked up again.
+// The limit is per repo (2026-12-03, owner: "Cap each repo at x inflight"), so
+// one busy repo no longer keeps every other repo's tickets in Ready.
+func autonomousFullRepos(ctx context.Context, repos Repos, settings domain.BoardSettings) ([]int64, error) {
+	inFlight, err := repos.Tickets().InFlightAutonomousByRepo(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	inFlight, err := repos.Tickets().CountInFlightAutonomous(ctx)
-	if err != nil {
-		return false, err
+	var full []int64
+	for repo, n := range inFlight {
+		if n >= settings.AutonomousInFlightCap {
+			full = append(full, repo)
+		}
 	}
-	return inFlight >= settings.AutonomousInFlightCap, nil
+	slices.Sort(full)
+	return full, nil
 }
 
 // claimChange moves the ticket to the stage its action works in, then leases
