@@ -143,6 +143,7 @@ func (s *server) cancelBuildJob(w http.ResponseWriter, r *http.Request, who call
 	writeJSON(w, 200, j)
 	return nil
 }
+
 // requeueBuildJob sends a ticket's failed build job back to the queue after an
 // infrastructure fix: body {job_id (optional), reason}.
 func (s *server) requeueBuildJob(w http.ResponseWriter, r *http.Request, who caller) error {
