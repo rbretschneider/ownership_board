@@ -49,7 +49,10 @@ func renderRun(out *strings.Builder, run domain.CIRun, view app.CIStatusView) {
 	}
 	out.WriteString("\n")
 	for _, job := range run.Jobs {
-		fmt.Fprintf(out, "  - job %d %q: %s, %s", job.ID, job.Name, statusText(job.Status, job.Conclusion), jobTiming(job, view.ObservedAt))
+		fmt.Fprintf(out, "  - job %d %q: %s", job.ID, job.Name, statusText(job.Status, job.Conclusion))
+		if timing := jobTiming(job, view.ObservedAt); timing != "" {
+			out.WriteString(", " + timing)
+		}
 		if len(job.FailedSteps) > 0 {
 			fmt.Fprintf(out, ", failed steps: %s", strings.Join(job.FailedSteps, "; "))
 		}
@@ -102,10 +105,15 @@ func statusText(status domain.CIStatus, conclusion domain.CIConclusion) string {
 	return string(status)
 }
 
-// jobTiming says how long a job waited for a runner, and where it ran.
+// jobTiming says how long a job waited for a runner, and where it ran. A
+// started or finished job whose provider gave no start time (Forgejo's job
+// listing has none) gets no timing rather than a false "waiting".
 func jobTiming(job domain.CIJob, now time.Time) string {
-	if job.StartedAt == nil || job.Status == domain.CIQueued {
+	if job.Status == domain.CIQueued {
 		return "waiting for a runner for " + now.Sub(job.CreatedAt).Round(time.Minute).String()
+	}
+	if job.StartedAt == nil {
+		return ""
 	}
 	timing := "waited " + job.StartedAt.Sub(job.CreatedAt).Round(time.Second).String()
 	if job.RunnerName != "" {
