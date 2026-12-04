@@ -29,8 +29,14 @@ const driverName = "sqlite"
 
 // DB is the board's database. It implements app.Store.
 type DB struct {
-	db *sql.DB
+	db   *sql.DB
+	stop context.CancelFunc
+	done chan struct{}
 }
+
+// checkpointEvery is how often the background checkpoint copies the WAL back
+// into the database file.
+const checkpointEvery = 30 * time.Second
 
 // Open opens (creating if needed) the database file at path and applies every
 // pending migration. A migration failure aborts, so a bad deploy stops loudly.
@@ -54,12 +60,39 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("sqlite: ping %s: %w", path, err)
 	}
-	return &DB{db: db}, nil
+	loop, stop := context.WithCancel(context.Background())
+	d := &DB{db: db, stop: stop, done: make(chan struct{})}
+	go d.checkpointLoop(loop)
+	return d, nil
 }
 
-// Close closes the database.
+// Close stops the background checkpoint and closes the database.
 func (d *DB) Close() error {
+	d.stop()
+	<-d.done
 	return d.db.Close()
+}
+
+// checkpointLoop runs passive WAL checkpoints off the request path. With
+// SQLite's automatic checkpoint, whichever commit crossed 1000 WAL pages copied
+// and synced the WAL inside its write transaction. On a disk busy with CI
+// builds that held the write lock for up to 33 s, and other requests failed
+// with SQLITE_BUSY (2026-12-04, vm-ci). A passive checkpoint never takes the
+// write lock, so writers carry on while it runs.
+func (d *DB) checkpointLoop(ctx context.Context) {
+	defer close(d.done)
+	ticker := time.NewTicker(checkpointEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if _, err := d.db.ExecContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)"); err != nil && ctx.Err() == nil {
+				slog.Warn("background WAL checkpoint failed", "error", err)
+			}
+		}
+	}
 }
 
 // Ping checks the database answers, for the health endpoint.
@@ -156,6 +189,8 @@ func dsn(path string) string {
 	query.Add("_pragma", "journal_mode(WAL)")
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "synchronous(NORMAL)")
+	// Commits never checkpoint; checkpointLoop does it in the background.
+	query.Add("_pragma", "wal_autocheckpoint(0)")
 	query.Add("_txlock", "immediate")
 	return "file:" + path + "?" + query.Encode()
 }
