@@ -201,9 +201,29 @@ class ExecutionTests(unittest.TestCase):
             self.assertIn('--disable-parallel',commands[0][1])
             self.assertIn('--no-restore',commands[1][1])
             self.assertIn('--no-build',commands[2][1])
+            self.assertNotIn('--filter',commands[2][1])  # no headless traits used
             (runner.checkout/'second.sln').write_text('fixture')
             with self.assertRaisesRegex(host.InfrastructureError,'ambiguous'):
                 runner.dotnet()
+
+    def test_dotnet_leaves_out_tests_that_need_a_physical_device(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner,commands,_=self.recording_runner(Path(tmp))
+            (runner.checkout/'test.sln').write_text('fixture')
+            tests=runner.checkout/'tests'/'App.Tests'
+            tests.mkdir(parents=True)
+            (tests/'DragTests.cs').write_text('[Trait("Requires", "Peripherals")]\n[Fact] public void Drags() {}\n')
+            (tests/'obj').mkdir()
+            (tests/'obj'/'Gen.cs').write_text('[Trait("Category", "Hardware")]')  # build output is ignored
+            runner.dotnet()
+            args=commands[2][1]
+            self.assertEqual(args[args.index('--filter')+1],'Requires!=Peripherals')
+            self.assertLess(args.index('--filter'),args.index('--'))
+            (tests/'SpeakerTests.cs').write_text('[Trait( "Category" , "Hardware" )]')
+            commands.clear()
+            runner.dotnet()
+            args=commands[2][1]
+            self.assertEqual(args[args.index('--filter')+1],'Requires!=Peripherals&Category!=Hardware')
 
     def test_empty_cmake_presets_fail(self):
         with tempfile.TemporaryDirectory() as tmp:

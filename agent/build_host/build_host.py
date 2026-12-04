@@ -381,6 +381,30 @@ def pair(state, client, code, name, facts, sleep=time.sleep):
         sleep(5)
 
 
+# Build hosts are headless: no mouse, keyboard or other physical device. Repos tag
+# tests that need one with these test traits (the build brief asks for that) and
+# list them as manual gates; the host leaves them out of its test run.
+HEADLESS_EXCLUSIONS = (('Requires','Peripherals'),('Category','Hardware'))
+
+
+def headless_test_filter(root):
+    """A `dotnet test --filter` excluding the headless traits the repo uses, or ''.
+    Only traits found in the sources go in: some adapters reject a filter on a
+    property no test has."""
+    used = set()
+    for path in Path(root).rglob('*.cs'):
+        if {'bin','obj','.git'} & set(path.relative_to(root).parts):
+            continue
+        try:
+            text = path.read_text(encoding='utf-8',errors='ignore')
+        except OSError:
+            continue
+        for name,value in HEADLESS_EXCLUSIONS:
+            if re.search(r'Trait\(\s*"%s"\s*,\s*"%s"\s*\)' % (name,value),text):
+                used.add((name,value))
+    return '&'.join(f'{name}!={value}' for name,value in HEADLESS_EXCLUSIONS if (name,value) in used)
+
+
 def clean_text(value, limit):
     return ''.join(c for c in str(value) if c.isprintable())[:limit]
 
@@ -1335,6 +1359,9 @@ class JobRunner:
             self.command('update submodules',self.git+['-c','protocol.file.allow=never','submodule','update','--init','--recursive'],timeout=COMMAND_TIMEOUT,infrastructure=True)
 
     def dotnet(self):
+        """Restore, build and test the repo's one root solution or project in
+        Release. Tests that need a physical peripheral or device are left out
+        (see headless_test_filter)."""
         solutions = sorted([*self.checkout.glob('*.sln'),*self.checkout.glob('*.slnx')])
         targets = solutions or sorted(p for p in self.checkout.glob('*.*proj') if p.is_file())
         if len(targets) != 1:
@@ -1343,7 +1370,9 @@ class JobRunner:
         limits = [f'-maxcpucount:{self.limit}']
         self.command('dotnet restore',['dotnet','restore',target,'--disable-parallel',*limits],timeout=COMMAND_TIMEOUT)
         self.command('dotnet Release build',['dotnet','build',target,'--configuration','Release','--no-restore',*limits],'building',timeout=COMMAND_TIMEOUT)
-        log = self.desktop_command('dotnet Release tests',['dotnet','test',target,'--configuration','Release','--no-build','--no-restore',*limits,'--',f'RunConfiguration.MaxCpuCount={self.limit}'])
+        exclude = headless_test_filter(self.checkout)
+        selection = ['--filter',exclude] if exclude else []
+        log = self.desktop_command('dotnet Release tests',['dotnet','test',target,'--configuration','Release','--no-build','--no-restore',*limits,*selection,'--',f'RunConfiguration.MaxCpuCount={self.limit}'])
         if not re.search(r'(?:Total tests:|total:)\s*[1-9][0-9]*',log,re.IGNORECASE):
             raise InfrastructureError('no runnable .NET tests were confirmed by the test summary')
 
