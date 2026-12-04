@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"crypto/sha256"
 	"path"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Builds that edit the same files in parallel end in merge conflicts, and
@@ -32,8 +34,8 @@ var ignoredPrefixes = []string{".ownership/", ".github/", "docs/", "origin/"}
 // DesignFiles returns the files a design names that matter for conflicts.
 func DesignFiles(design string, overlapIgnore ...string) map[string]bool {
 	files := map[string]bool{}
-	for _, match := range designPath.FindAllStringSubmatch(design, -1) {
-		file := strings.TrimPrefix(match[1], "./")
+	for _, match := range designPathMatches(design) {
+		file := strings.TrimPrefix(match, "./")
 		name := path.Base(file)
 		stem := strings.TrimSuffix(name, path.Ext(name))
 		if ignoredNames[name] || ignoredExtensions[strings.ToLower(path.Ext(name))] || len(stem) < 2 || strings.Contains(file, "..") {
@@ -45,6 +47,38 @@ func DesignFiles(design string, overlapIgnore ...string) map[string]bool {
 		files[file] = true
 	}
 	return files
+}
+
+// designPathCacheSize bounds the cached designs; the cache starts over when full.
+const designPathCacheSize = 4096
+
+var designPathCache = struct {
+	sync.Mutex
+	paths map[[sha256.Size]byte][]string
+}{paths: map[[sha256.Size]byte][]string{}}
+
+// designPathMatches returns every path designPath finds in a design, cached by
+// the design's hash. Every claim checks every design in the repo for overlap,
+// and the regexp took about 2 s of each claim's write transaction, which made
+// other requests fail with SQLITE_BUSY (2026-12-04).
+func designPathMatches(design string) []string {
+	key := sha256.Sum256([]byte(design))
+	designPathCache.Lock()
+	paths, ok := designPathCache.paths[key]
+	designPathCache.Unlock()
+	if ok {
+		return paths
+	}
+	for _, match := range designPath.FindAllStringSubmatch(design, -1) {
+		paths = append(paths, match[1])
+	}
+	designPathCache.Lock()
+	if len(designPathCache.paths) >= designPathCacheSize {
+		designPathCache.paths = map[[sha256.Size]byte][]string{}
+	}
+	designPathCache.paths[key] = paths
+	designPathCache.Unlock()
+	return paths
 }
 
 // appendOnlyMark is how a design says it only adds entries to a file (a
