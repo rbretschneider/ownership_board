@@ -65,3 +65,24 @@ func TestSlowWriteTransactionNamesItsCaller(t *testing.T) {
 		t.Fatalf("log = %q, want the slow transaction and this test as caller", out)
 	}
 }
+
+func TestCommitsLeaveCheckpointsToTheBackground(t *testing.T) {
+	db, err := Open(context.Background(), filepath.Join(t.TempDir(), "wal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages int
+	if err := db.SQL().QueryRow("PRAGMA wal_autocheckpoint").Scan(&pages); err != nil {
+		t.Fatal(err)
+	}
+	if pages != 0 {
+		t.Fatalf("wal_autocheckpoint = %d, want 0 so commits never checkpoint", pages)
+	}
+	var busy, logFrames, checkpointed int
+	if err := db.SQL().QueryRow("PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
