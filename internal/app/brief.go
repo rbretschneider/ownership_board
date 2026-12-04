@@ -87,6 +87,7 @@ var actionInstructions = map[domain.WorkAction]string{
 - End every commit message for this ticket with the git trailer "Ownership-Ticket: <ticket id>" (the number only).
 - Work test-first (TDD): write a test for each behaviour the spec asks for, watch it fail, then make it pass. Every behaviour change and bug fix ships with automated tests that assert real outcomes.
 - CI must run those tests. Check the repository's CI configuration: if no CI job runs the suite your tests live in, add one in this pull request (follow the existing CI style). A green check that does not run your tests is not verification.
+- Build hosts are headless: no physical mouse, keyboard or other peripheral. Test everything you can without one (fakes, injected input or messages). A test that only a physical peripheral can satisfy (a real cursor, a real click, a plugged-in device) is excluded from automated runs: tag it with the test framework's category or trait, filter that tag out of the verify script and CI, and list it as a manual gate in the verify output. Verification passes when everything else passes; never chase such a test with repeated build-host runs.
 - Never add the spec, the design or other board text to the repository as files.
 - After pushing, record each commit and the pull request with add_work_link.
 - Record each significant choice with record_decision: approach, trade-off, scope cut, new dependency, or any deviation from the spec or design.
