@@ -78,6 +78,13 @@ func TestCommitsLeaveCheckpointsToTheBackground(t *testing.T) {
 	if pages != 0 {
 		t.Fatalf("wal_autocheckpoint = %d, want 0 so commits never checkpoint", pages)
 	}
+	var timeout int
+	if err := db.SQL().QueryRow("PRAGMA busy_timeout").Scan(&timeout); err != nil {
+		t.Fatal(err)
+	}
+	if timeout != busyTimeoutMS {
+		t.Fatalf("busy_timeout = %d, want %d", timeout, busyTimeoutMS)
+	}
 	var busy, logFrames, checkpointed int
 	if err := db.SQL().QueryRow("PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
 		t.Fatal(err)

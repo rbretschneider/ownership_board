@@ -124,7 +124,7 @@ func (d *DB) SQL() *sql.DB {
 const maxIdleConns = 16
 
 // slowTx is how long a write transaction may hold the write lock before it is
-// logged. Other writers give up after the 5 s busy timeout.
+// logged. Other writers give up after busyTimeoutMS.
 const slowTx = time.Second
 
 func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -180,12 +180,17 @@ func isStoreFrame(frame runtime.Frame) bool {
 	return strings.Contains(f, "/internal/store/sqlite.") && !strings.HasSuffix(frame.File, "_test.go")
 }
 
+// busyTimeoutMS is how long a connection waits for a lock before SQLITE_BUSY.
+// While CI builds saturate the disk, a small write transaction can hold the
+// lock for over 6 s; with 5 s, waiting requests failed (2026-12-04, vm-ci).
+const busyTimeoutMS = 15000
+
 // dsn turns on WAL (readers never block the writer), foreign keys, a busy
 // timeout instead of instant SQLITE_BUSY, and BEGIN IMMEDIATE so a transaction
 // takes the write lock up front rather than failing to upgrade mid-way.
 func dsn(path string) string {
 	query := url.Values{}
-	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", busyTimeoutMS))
 	query.Add("_pragma", "journal_mode(WAL)")
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "synchronous(NORMAL)")
