@@ -7,7 +7,11 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"runtime"
+	"strings"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	migratesqlite "github.com/golang-migrate/migrate/v4/database/sqlite"
@@ -41,6 +45,11 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open %s: %w", path, err)
 	}
+	// Keep connections open between bursts. The default of 2 idle connections made
+	// every burst open new ones, each rerunning the DSN pragmas, and reads then
+	// failed with SQLITE_BUSY (2026-12-04, vm-ci).
+	db.SetMaxIdleConns(maxIdleConns)
+	db.SetConnMaxIdleTime(0)
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("sqlite: ping %s: %w", path, err)
@@ -78,11 +87,19 @@ func (d *DB) SQL() *sql.DB {
 	return d.db
 }
 
+// maxIdleConns is how many pooled connections stay open between requests.
+const maxIdleConns = 16
+
+// slowTx is how long a write transaction may hold the write lock before it is
+// logged. Other writers give up after the 5 s busy timeout.
+const slowTx = time.Second
+
 func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("sqlite: begin: %w", err)
 	}
+	defer logSlowTx(time.Now())
 	if err := fn(tx); err != nil {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil {
 			return errors.Join(err, fmt.Errorf("sqlite: rollback: %w", rollbackErr))
@@ -93,6 +110,41 @@ func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 		return fmt.Errorf("sqlite: commit: %w", err)
 	}
 	return nil
+}
+
+// logSlowTx logs a write transaction that held the write lock for longer than
+// slowTx, naming the app function that opened it.
+func logSlowTx(start time.Time) {
+	held := time.Since(start)
+	if held < slowTx {
+		return
+	}
+	slog.Warn("slow write transaction", "held_ms", held.Milliseconds(), "caller", txCaller())
+}
+
+// txCaller names the first caller outside this package and database/sql.
+func txCaller() string {
+	pcs := make([]uintptr, 16)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	for {
+		frame, more := frames.Next()
+		if !isStoreFrame(frame) {
+			return frame.Function
+		}
+		if !more {
+			return "unknown"
+		}
+	}
+}
+
+// isStoreFrame reports frames of the runtime, database/sql and this package's
+// non-test files.
+func isStoreFrame(frame runtime.Frame) bool {
+	f := frame.Function
+	if f == "" || strings.HasPrefix(f, "runtime.") || strings.HasPrefix(f, "database/sql.") {
+		return true
+	}
+	return strings.Contains(f, "/internal/store/sqlite.") && !strings.HasSuffix(frame.File, "_test.go")
 }
 
 // dsn turns on WAL (readers never block the writer), foreign keys, a busy
