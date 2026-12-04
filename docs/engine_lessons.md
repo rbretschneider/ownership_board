@@ -186,6 +186,14 @@ closes a seam.
 | Cause | The agent ran a whole assignment in one Windows Job Object. After `dotnet build`, Windows refused to put `dotnet test` into that same job ("access denied"). The agent wrote the real error only to `agent-error.txt` in the host's job folder, so the board report stopped at the build. Before that, the host's first jobs came from repos whose targets had no capability tags; with no tags, they matched the new host. It took MakerCAD jobs it could not run and recorded failed verdicts. |
 | Fix | Each command now gets a fresh job (PR 171). New MakerCAD jobs require `gl`. Separately, desktop UI tests on Windows hosts need runners started via `conhost.exe --headless`, so no visible console window holds the foreground. Stopping a scheduled runner task kills only its first process: kill the whole old tree, or two runners serve one registration. **Lessons:** put an "infrastructure" cause in the report the worker sees, not only in a host file. Tag every target before adding a host. |
 
+### A host move that left its schedulers behind
+
+| | |
+|---|---|
+| Symptom | A few days after the fleet moved to a new host, its disk kept filling: stale images, worker scratch builds, job dirs left by killed CI runners, and checkouts of blocked tickets holding full C++ builds. One ticket had a dozen parked copies. |
+| Cause | Cleanup on the old host ran from a crontab (scratch reaper, weekly image and build-cache prunes). The move carried the containers and their compose files, but not the crontab, and the new host had no cron. The worker janitor also had two gaps: it left in-flight ticket checkouts alone however long they sat idle, and it kept unpushed parked copies forever. |
+| Fix | **Permanent.** Host cleanup is a script driven by systemd timers on the host: a daily scratch reaper, CI job dirs idle for a day removed every 6 hours, and weekly image and build-cache prunes. The worker janitor now drops git-ignored build output from in-flight checkouts nobody wrote to for 6 hours (it runs between claims, so never mid-work). After 2 days, it saves unpushed parked copies (commits, tracked edits and non-ignored untracked files) as verified git bundles, then removes them. Bundles go when their ticket is done. **Lesson:** every component cleans up after itself in code, and a host move must carry its schedulers along with its containers. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
