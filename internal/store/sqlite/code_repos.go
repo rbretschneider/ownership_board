@@ -107,6 +107,42 @@ func (r codeRepoRepo) Rehome(ctx context.Context, fromID int64, onto domain.Repo
 	return conflictOr(err, "repo %s is already on the board", onto.FullName)
 }
 
+// MergeInto moves from's tickets, work links and quarantined tests to onto. A
+// test quarantined on both keeps onto's entry. The health-check checkpoint of
+// whichever side has merged tickets ends up on onto.
+func (r codeRepoRepo) MergeInto(ctx context.Context, from, onto domain.Repo) error {
+	var fromMerged, ontoMerged int
+	if err := r.q.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM tickets WHERE repo_id = ? AND health_check_merge_sequence > 0),
+			(SELECT COUNT(*) FROM tickets WHERE repo_id = ? AND health_check_merge_sequence > 0)`,
+		from.ID, onto.ID).Scan(&fromMerged, &ontoMerged); err != nil {
+		return err
+	}
+	if fromMerged > 0 && ontoMerged > 0 {
+		return domain.Conflictf("repo %d and repo %d both have merged tickets; their histories cannot be combined", from.ID, onto.ID)
+	}
+	for _, stmt := range []string{
+		`UPDATE tickets SET repo_id = ? WHERE repo_id = ?`,
+		`UPDATE work_links SET repo_id = ? WHERE repo_id = ?`,
+		`UPDATE OR IGNORE test_quarantine SET repo_id = ? WHERE repo_id = ?`,
+	} {
+		if _, err := r.q.ExecContext(ctx, stmt, onto.ID, from.ID); err != nil {
+			return err
+		}
+	}
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM test_quarantine WHERE repo_id = ?`, from.ID); err != nil {
+		return err
+	}
+	if fromMerged == 0 {
+		return nil
+	}
+	_, err := r.q.ExecContext(ctx, `UPDATE repos SET health_checked_through_ticket = ?, health_checked_at = ?,
+			health_checked_through_merge_sequence = ? WHERE id = ?`,
+		nullableID64(from.HealthCheckedThroughTicket), formatOptionalTime(from.HealthCheckedAt),
+		from.HealthCheckedThroughMergeSequence, onto.ID)
+	return err
+}
+
 // SetGates writes the checkpoint, agent-merge and deployment settings. Update never
 // touches them, so a repo sync can never switch one.
 func (r codeRepoRepo) SetGates(ctx context.Context, repo domain.Repo) error {

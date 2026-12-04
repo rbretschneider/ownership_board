@@ -118,7 +118,13 @@ func (s *RepoService) Rehome(ctx context.Context, actor domain.Actor, fromID, on
 			return err
 		}
 		if referenced {
-			return domain.Conflictf("repo %d already has tickets, work links or quarantined tests; only an unused copy can be taken over", ontoID)
+			moved, err = s.mergeInto(ctx, repos, from, onto)
+			if err == nil {
+				s.logger.Info("repo merged into its copy on another host", "from_repo_id", fromID, "onto_repo_id", ontoID,
+					"from", string(from.Provider)+":"+from.FullName, "to", string(onto.Provider)+":"+onto.FullName,
+					"by", actor.Name, "reason", reason)
+			}
+			return err
 		}
 		if err := repos.CodeRepos().Rehome(ctx, fromID, onto); err != nil {
 			return err
@@ -131,6 +137,32 @@ func (s *RepoService) Rehome(ctx context.Context, actor domain.Actor, fromID, on
 		return err
 	})
 	return moved, err
+}
+
+// mergeInto moves every ticket, work link and quarantined test of from onto a
+// copy of the same repo on another host that already has its own tickets, so
+// it cannot be taken over. Both queues end up on onto, which keeps its own
+// settings and build targets; dependencies hold because whole queues move.
+// from stays on the board, empty. When only one side has merged history, its
+// health-check checkpoint moves with it; when both do, their merge sequences
+// would collide, so the merge is refused. (Ryan, 2026-12-04: "everything
+// should be on forgejo"; mix3rr's GitHub copy kept four chained stories after
+// the Forgejo copy had started its own.)
+func (s *RepoService) mergeInto(ctx context.Context, repos Repos, from, onto domain.Repo) (domain.Repo, error) {
+	if !strings.EqualFold(from.FullName, onto.FullName) {
+		return domain.Repo{}, domain.Conflictf("repo %d already has tickets and is not a copy of %s; only a copy with the same name can absorb another", onto.ID, from.FullName)
+	}
+	used, err := repos.CodeRepos().IsReferenced(ctx, from.ID)
+	if err != nil {
+		return domain.Repo{}, err
+	}
+	if !used {
+		return domain.Repo{}, domain.Conflictf("repo %d already has tickets and repo %d has none to move; only an unused copy can be taken over", onto.ID, from.ID)
+	}
+	if err := repos.CodeRepos().MergeInto(ctx, from, onto); err != nil {
+		return domain.Repo{}, err
+	}
+	return repos.CodeRepos().Get(ctx, onto.ID)
 }
 
 // maxOverlapIgnoreReason bounds the reason given for ignoring a shared file.

@@ -132,7 +132,9 @@ func (rehomeRepo) Definition() Definition {
 	return Definition{
 		Name: "rehome_repo",
 		Description: "Move a repo to another host, for example from GitHub to Forgejo. The repo keeps its id, tickets, settings, build targets and history; " +
-			"it takes over the hosting identity of onto_repo_id, the new host's copy the board synced, which must have no tickets yet and is then removed. " +
+			"it takes over the hosting identity of onto_repo_id, the new host's copy the board synced, which is then removed. " +
+			"If that copy already has tickets, the repo's tickets, work links and quarantined tests move onto the copy instead, which keeps its own settings and build targets; " +
+			"refused when both have merged tickets. " +
 			"Push every branch to the new host first. Delegate token (or a person) only, with a reason.",
 		InputSchema: object(map[string]any{
 			"repo_id":      prop("integer", "The repo whose tickets and settings move (see list_repos)."),
@@ -154,6 +156,9 @@ func (t rehomeRepo) Call(ctx context.Context, actor domain.Actor, raw json.RawMe
 	repo, err := t.s.Repos.Rehome(ctx, actor, args.RepoID, args.OntoRepoID, args.Reason)
 	if err != nil {
 		return "", err
+	}
+	if repo.ID != args.RepoID {
+		return fmt.Sprintf("Repo %d's tickets moved onto repo %d, %s on %s (%s), which kept its own settings.", args.RepoID, repo.ID, repo.FullName, repo.Provider, repo.URL), nil
 	}
 	return fmt.Sprintf("Repo %d is now %s on %s (%s); its tickets and settings came with it.", repo.ID, repo.FullName, repo.Provider, repo.URL), nil
 }

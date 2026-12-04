@@ -159,6 +159,10 @@ type RepoRepository interface {
 	IsReferenced(ctx context.Context, id int64) (bool, error)
 	// Rehome gives fromID onto's hosting identity and deletes onto's row.
 	Rehome(ctx context.Context, fromID int64, onto domain.Repo) error
+	// MergeInto moves from's tickets, work links and quarantined tests to onto,
+	// carrying the health-check checkpoint of whichever side has merged history.
+	// It refuses when both sides have merged tickets.
+	MergeInto(ctx context.Context, from, onto domain.Repo) error
 	SetBuildTargets(ctx context.Context, repo domain.Repo) error
 	SetOverlapIgnore(ctx context.Context, repo domain.Repo) error
 	// SetBatching writes the batched verification settings.

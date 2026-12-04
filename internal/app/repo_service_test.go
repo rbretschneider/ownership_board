@@ -306,3 +306,40 @@ func TestARepoMovesToAnotherHostWithItsTicketsAndSettings(t *testing.T) {
 		t.Fatalf("sync made a new copy %+v", got)
 	}
 }
+
+func TestARepoMergesIntoACopyThatAlreadyHasTickets(t *testing.T) {
+	source := &scriptedSource{names: []string{"example/app"}}
+	f := newFixture(t, source)
+	old := f.repo("example/app")
+	first := f.ticket("First", old.ID)
+	second := f.ticket("Second", old.ID)
+	if err := f.repos.Sync(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	copy := f.repoNamed("example/app")
+	targets := []domain.RepoBuildTarget{{OS: "windows", Preset: "dotnet", Capabilities: []string{"winvm"}}}
+	if _, err := f.repos.Restyle(f.ctx, owner, copy.ID, domain.RepoStyle{BuildTargets: &targets}); err != nil {
+		t.Fatal(err)
+	}
+	third := f.ticket("Third", copy.ID)
+	delegate := domain.Actor{Kind: domain.ActorAgent, ID: 3, Name: "chat", IsDelegate: true}
+	merged, err := f.repos.Rehome(f.ctx, delegate, old.ID, copy.ID, "everything moves to Forgejo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if merged.ID != copy.ID || merged.Provider != domain.ProviderForgejo || len(merged.BuildTargets) != 1 || merged.BuildTargets[0].Preset != "dotnet" {
+		t.Fatalf("merged repo %+v, want the copy with its own settings", merged)
+	}
+	for _, id := range []int64{first, second, third} {
+		if got := f.detail(id).Ticket.RepoID; got != copy.ID {
+			t.Fatalf("ticket %d repo %v, want %d", id, got, copy.ID)
+		}
+	}
+	if _, err := f.repos.Get(f.ctx, old.ID); err != nil {
+		t.Fatalf("the emptied repo stays on the board: %v", err)
+	}
+	// Moving back an empty repo onto a used one is still refused.
+	if _, err := f.repos.Rehome(f.ctx, owner, old.ID, copy.ID, ""); domain.KindOf(err) != domain.KindConflict {
+		t.Fatalf("an empty repo has nothing to merge, got %v", err)
+	}
+}
