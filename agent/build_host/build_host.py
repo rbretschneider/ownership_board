@@ -32,7 +32,7 @@ from nacl.signing import SigningKey
 
 # 1.1: merges batch members (the board hands batches only to 1.1 or later).
 # 1.2: writes the quarantine and only-tests files (flake checks go to 1.2 or later).
-VERSION = '1.2'
+VERSION = '1.3'
 BATCH_LIMIT = 8
 TEST_LIST_LIMIT = 200
 TEST_NAME_BYTES = 300
@@ -1263,6 +1263,8 @@ class JobRunner:
             lock = FileLock(runs/f'slot{slot}_{key}.lock')
             if lock.try_acquire():
                 self.slot_lock = lock
+                # The janitor reads the lock's time as the slot's last use.
+                os.utime(lock.path)
                 return runs/f'slot{slot}_{key}'
             lock.close()
         raise InfrastructureError('every checkout slot for this repository is busy')
@@ -1475,6 +1477,148 @@ def free_bytes(config):
     return min(shutil.disk_usage(config[name]).free for name in ('build_root','cache_root'))
 
 
+JOB_FOLDER = re.compile(r'[a-f0-9]{64}-[1-3]-')
+SLOT_FOLDER = re.compile(r'slot[1-9][0-9]*_[A-Za-z0-9_.-]+')
+DAY = 86400
+JANITOR_INTERVAL = 3600
+
+
+def remove_tree(path):
+    """Deletes a tree, including Git's read-only objects and paths past MAX_PATH; links are removed, never followed."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_dir():
+        path.unlink(missing_ok=True)
+        return
+    target = str(path)
+    if os.name == 'nt' and not target.startswith('\\\\?\\'):
+        target = '\\\\?\\' + os.path.abspath(target)
+    def writable(function, name, _):
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(target, onexc=writable)
+    else:
+        shutil.rmtree(target, onerror=writable)
+
+
+def newest_mtime(path):
+    """The newest modification time of a file or of anything in a tree (no link is followed)."""
+    path = Path(path)
+    newest = path.lstat().st_mtime
+    if path.is_dir() and not path.is_symlink():
+        for base, folders, files in os.walk(path):
+            for name in folders + files:
+                with contextlib.suppress(OSError):
+                    newest = max(newest, os.lstat(os.path.join(base, name)).st_mtime)
+    return newest
+
+
+def tree_bytes(path):
+    path = Path(path)
+    if not path.is_dir() or path.is_symlink():
+        return path.lstat().st_size
+    total = 0
+    for base, _, files in os.walk(path):
+        for name in files:
+            with contextlib.suppress(OSError):
+                total += os.lstat(os.path.join(base, name)).st_size
+    return total
+
+
+class Janitor:
+    """Keeps the build and cache roots bounded. Runs only while the host has no assignment, so nothing
+    it removes is in use: uploaded job folders, parked checkouts, checkout slots no assignment has used
+    for a while (and, when the disk is below the reserve, the least recently used ones), and the oldest
+    cache entries beyond the cache cap. Everything removed is regenerable."""
+
+    def __init__(self, config, clock=time.time, log=lambda text: print('Janitor: '+text, flush=True)):
+        self.config, self.clock, self.log = config, clock, log
+        self.build_root = Path(config['build_root'])
+        self.cache_root = Path(config['cache_root'])
+        self.job_days = config.get('janitor_job_days', 3)
+        self.parked_days = config.get('janitor_parked_days', 7)
+        self.slot_days = config.get('janitor_slot_days', 14)
+        self.cache_cap = config.get('cache_cap_gib', 40) * GIB
+        self.removed = 0
+
+    def free(self):
+        return free_bytes(self.config)
+
+    def remove(self, path, reason):
+        size = tree_bytes(path)
+        remove_tree(path)
+        self.removed += size
+        self.log(f'removed {path} ({size / GIB:.1f} GiB, {reason})')
+
+    def run(self):
+        now = self.clock()
+        pressure = self.free() < self.config.get('reserve_gib', 50) * GIB
+        for folder in sorted(self.build_root.iterdir()):
+            if folder.is_dir() and JOB_FOLDER.match(folder.name) and \
+                    (pressure or now - newest_mtime(folder) > self.job_days * DAY):
+                self.remove(folder, 'uploaded job folder')
+        runs = self.build_root/'runs'
+        slots = []
+        if runs.is_dir():
+            for folder in sorted(runs.iterdir()):
+                if not folder.is_dir() or folder.is_symlink():
+                    continue
+                if '.broken-' in folder.name:
+                    if pressure or now - folder.lstat().st_mtime > self.parked_days * DAY:
+                        self.remove(folder, 'parked checkout')
+                elif SLOT_FOLDER.fullmatch(folder.name):
+                    slots.append((self.slot_used(folder), folder))
+        for used, folder in sorted(slots):
+            idle = now - used > self.slot_days * DAY
+            if idle or self.free() < self.config.get('reserve_gib', 50) * GIB:
+                self.remove_slot(folder, 'unused for %d days' % ((now - used) // DAY) if idle else 'disk below the reserve')
+        self.trim_cache()
+        if self.removed:
+            self.log(f'freed {self.removed / GIB:.1f} GiB; {self.free() / GIB:.0f} GiB free')
+        return self.removed
+
+    def slot_used(self, slot):
+        # reserve_slot touches the lock on every assignment; older agents left only the checkout's index.
+        times = [slot.lstat().st_mtime]
+        for path in (slot.with_name(slot.name+'.lock'), slot/'source'/'.git'/'index'):
+            with contextlib.suppress(OSError):
+                times.append(path.stat().st_mtime)
+        return max(times)
+
+    def remove_slot(self, slot, reason):
+        lock = FileLock(slot.with_name(slot.name+'.lock'))
+        try:
+            if lock.try_acquire():
+                self.remove(slot, reason)
+        except PermissionError as exc:
+            # A lock this agent did not create is someone else's: leave the slot alone.
+            self.log(f'skipped {slot}: {exc}')
+        finally:
+            lock.close()
+
+    def trim_cache(self):
+        """Evicts the least recently written cache entries until the cache root is under its cap. An entry
+        is a whole package, download or archive, never part of one."""
+        entries = []
+        if not self.cache_root.is_dir():
+            return
+        for cache in self.cache_root.iterdir():
+            if not cache.is_dir() or cache.is_symlink():
+                continue
+            # vcpkg spreads archives over two-character folders; each archive is an entry.
+            children = [grand for child in cache.iterdir() if child.is_dir() and len(child.name) == 2
+                        for grand in child.iterdir()] if cache.name == 'vcpkg-archives' else list(cache.iterdir())
+            for child in children:
+                with contextlib.suppress(OSError):
+                    entries.append((newest_mtime(child), tree_bytes(child), child))
+        total = sum(size for _, size, _ in entries)
+        for _, size, path in sorted(entries, key=lambda entry: entry[0]):
+            if total <= self.cache_cap:
+                break
+            total -= size
+            self.remove(path, 'cache over its %d GiB cap' % (self.cache_cap // GIB))
+
+
 class FactsService:
     """Slow optional probes never block assignment-control polling."""
     def __init__(self, collector):
@@ -1531,6 +1675,32 @@ class AgentLoop:
         self.connected = False
         self.backoff = 1
         self.shutdown = threading.Event()
+        self.janitor_thread = None
+        self.next_janitor = 0
+        self.last_janitor = -math.inf
+
+    def janitor_busy(self,now):
+        """Starts the janitor when the host is idle and it is due, or sooner while the disk is below the
+        reserve (claims stop there, so without it a full host would stall). Claims wait while it runs."""
+        if self.janitor_thread and self.janitor_thread.is_alive():
+            return True
+        if self.active or self.shutdown.is_set():
+            return False
+        try:
+            low = free_bytes(self.config) < self.config.get('reserve_gib',50)*GIB
+        except OSError:
+            low = False
+        if now < self.next_janitor and not (low and now >= self.last_janitor+600):
+            return False
+        self.next_janitor,self.last_janitor = now+JANITOR_INTERVAL,now
+        def work():
+            try:
+                Janitor(self.config).run()
+            except OSError as exc:
+                print('Janitor: '+str(exc),file=sys.stderr,flush=True)
+        self.janitor_thread = threading.Thread(target=work,name='janitor',daemon=True)
+        self.janitor_thread.start()
+        return True
 
     def capacity(self):
         limit,_ = resource_limits(self.config)
@@ -1656,6 +1826,8 @@ class AgentLoop:
                     assignment.cancel.set()
                     if assignment.tree:
                         assignment.tree.cancel()
+        if self.janitor_busy(now):
+            return
         if not self.status.get('enabled') or len(self.active) >= self.capacity() or now < self.next_claim or self.shutdown.is_set():
             return
         try:
