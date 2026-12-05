@@ -891,7 +891,7 @@ func TestBuildJobsResubmissionRequeuesNoVerdictFailures(t *testing.T) {
 func TestATicketWithBuildJobsCanBeDeleted(t *testing.T) {
 	f, s, m, _ := jobFixture(t)
 	j := submitJob(t, f, s, m)
-	if err := f.board.Delete(f.ctx, owner, m.TicketID); err != nil {
+	if err := f.board.Delete(f.ctx, owner, m.TicketID, ""); err != nil {
 		t.Fatalf("delete ticket with a build job: %v", err)
 	}
 	if _, err := s.Get(f.ctx, j.ID); domain.KindOf(err) != domain.KindNotFound {

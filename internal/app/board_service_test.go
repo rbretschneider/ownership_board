@@ -201,7 +201,7 @@ func TestEventsArePublishedAfterChanges(t *testing.T) {
 	f := newFixture(t)
 	id := f.ticket("idea", 0)
 	f.move(owner, id, domain.LaneInProgress, nil)
-	if err := f.board.Delete(f.ctx, owner, id); err != nil {
+	if err := f.board.Delete(f.ctx, owner, id, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	want := []domain.TimelineType{domain.TimelineCreated, domain.TimelineStage, domain.TimelineMoved, domain.TimelineDeleted}

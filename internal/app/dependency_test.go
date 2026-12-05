@@ -516,7 +516,7 @@ func TestDeletingAPrerequisiteFreesTheDependant(t *testing.T) {
 	b := f.ticket("b", api.ID)
 	a := f.ticket("a", api.ID)
 	f.mustLink(owner, a, b)
-	if err := f.board.Delete(f.ctx, owner, b); err != nil {
+	if err := f.board.Delete(f.ctx, owner, b, ""); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if got := f.waitingOn(a); len(got) != 0 {

@@ -42,6 +42,30 @@ func (w ticketWriter) change(ctx context.Context, actor domain.Actor, id int64, 
 	return detail, nil
 }
 
+// changeForOwner is change without the lease check, for the owner's delegate
+// agent acting as the owner would on any ticket (answering its questions).
+// Callers gate it on domain.Actor.SpeaksForTheOwner.
+func (w ticketWriter) changeForOwner(ctx context.Context, actor domain.Actor, id int64, fn ticketChange) (TicketDetail, error) {
+	if !actor.IsHuman() && !actor.SpeaksForTheOwner() {
+		return TicketDetail{}, domain.Forbiddenf("only a person or the owner's delegate agent can change ticket %d without its lease", id)
+	}
+	var detail TicketDetail
+	var events []Event
+	err := w.store.Write(ctx, func(repos Repos) error {
+		ticket, err := repos.Tickets().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		detail, events, err = w.apply(ctx, repos, &ticket, fn)
+		return err
+	})
+	if err != nil {
+		return TicketDetail{}, err
+	}
+	w.sink.Publish(ctx, events)
+	return detail, nil
+}
+
 // apply runs fn on an already loaded ticket within the caller's transaction.
 // The caller publishes the returned events once the transaction commits.
 // Every completion transition passes through here, so this is where tickets that

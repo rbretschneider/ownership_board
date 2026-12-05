@@ -313,7 +313,7 @@ func TestHealthCheckBlockedGuardAndDeletedCheckpoint(t *testing.T) {
 	if len(f.checks(repo.ID)) != 1 || *f.detail(check.ID).Repo.HealthCheckedThroughTicket != id {
 		t.Fatal("blocked guard advanced checkpoint")
 	}
-	if err := f.board.Delete(f.ctx, owner, id); err != nil {
+	if err := f.board.Delete(f.ctx, owner, id, ""); err != nil {
 		t.Fatal(err)
 	}
 	f.move(owner, check.ID, domain.LaneMerged, nil)
@@ -528,7 +528,7 @@ func TestHealthCheckFollowUpLinkPolicy(t *testing.T) {
 	if _, err := f.board.UnlinkTickets(f.ctx, owner, extra, "follow_up_of", parent.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.board.Delete(f.ctx, owner, ids[0]); err != nil {
+	if err := f.board.Delete(f.ctx, owner, ids[0], ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.board.LinkTickets(f.ctx, agent, extra, "follow_up_of", parent.ID); err != nil {

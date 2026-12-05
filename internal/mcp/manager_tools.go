@@ -65,7 +65,8 @@ type answerQuestions struct{ s Services }
 func (answerQuestions) Definition() Definition {
 	return Definition{
 		Name: "answer_questions",
-		Description: "Board manager or delegate token only, autonomous tickets only. Answer a ticket's open questions so its worker can continue. " +
+		Description: "Board manager or delegate token only. The board manager answers on autonomous tickets only; the owner's delegate agent answers on any ticket, " +
+			"as the owner would. Answer a ticket's open questions so its worker can continue. " +
 			"Pick an option by index, or write text. Product-level answers are recorded like any decision, so the owner can review " +
 			"and override them.",
 		InputSchema: object(map[string]any{
@@ -100,6 +101,42 @@ func (t answerQuestions) Call(ctx context.Context, actor domain.Actor, raw json.
 	}
 	detail, err := t.s.Board.Answer(ctx, actor, args.ID, drafts)
 	return outcome(detail, "answers recorded.", err)
+}
+
+type deleteTicket struct{ s Services }
+
+func (deleteTicket) Definition() Definition {
+	return Definition{
+		Name: "delete_ticket",
+		Description: "Delegate token only: the owner's own chat agent, never the board manager or a worker. Permanently delete a ticket and its history " +
+			"(closing it as won't-do, a duplicate, or no longer wanted). Only when the owner agreed to remove this ticket in the chat. Linked tickets keep a " +
+			"note that the link existed, with your reason. This cannot be undone.",
+		InputSchema: object(map[string]any{
+			"id":     ticketIDProp(),
+			"reason": prop("string", "Why it goes and that the owner agreed, in a sentence. Recorded on linked tickets and in the board log."),
+		}, "id", "reason"),
+	}
+}
+
+func (t deleteTicket) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	var args struct {
+		ID     int64  `json:"id"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	if !actor.SpeaksForTheOwner() {
+		return "", domain.Forbiddenf("delete_ticket is for the owner's delegate agent only")
+	}
+	detail, err := t.s.Board.Ticket(ctx, args.ID)
+	if err != nil {
+		return "", err
+	}
+	if err := t.s.Board.Delete(ctx, actor, args.ID, args.Reason); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Ticket #%d (%s) deleted.", args.ID, detail.Ticket.Title), nil
 }
 
 type unblockTicket struct{ s Services }

@@ -37,7 +37,7 @@ func BoardTools(services Services) []Tool {
 		heartbeat{services}, releaseTicket{services}, createTicket{services}, createAutonomousTicket{services},
 		addWorkLink{services}, recordDecision{services}, linkTickets{services}, findTicketsForWork{services},
 		listTickets{services}, reportPRState{services}, reportDeploy{services}, setWorkModel{services},
-		managerFlags{services}, answerQuestions{services}, unblockTicket{services},
+		managerFlags{services}, answerQuestions{services}, unblockTicket{services}, deleteTicket{services},
 		getVerdicts{services}, reportCleanMerge{services}, splitTicket{services},
 		listQuarantine{services}, quarantineTest{services}, ignoreOverlap{services}, rehomeRepo{services},
 		setBuildTargets{services}, setBuildHostCapabilities{services},

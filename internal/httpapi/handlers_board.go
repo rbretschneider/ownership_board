@@ -29,7 +29,7 @@ func (s *server) boardRoutes(rt *router) {
 	rt.anyone("POST /api/v1/tickets/{id}/unblock", s.unblock)
 	rt.anyone("POST /api/v1/tickets/{id}/questions", s.ask)
 	rt.anyone("POST /api/v1/tickets/{id}/answers", s.answer)
-	rt.human("DELETE /api/v1/tickets/{id}", s.deleteTicket)
+	rt.anyone("DELETE /api/v1/tickets/{id}", s.deleteTicket)
 }
 
 func (s *server) lanes(w http.ResponseWriter, _ *http.Request, _ caller) error {
@@ -320,7 +320,8 @@ func (s *server) deleteTicket(w http.ResponseWriter, r *http.Request, who caller
 	if err != nil {
 		return err
 	}
-	if err := s.deps.Board.Delete(r.Context(), who.actor, id); err != nil {
+	// The owner's delegate agent may delete too; it must say why (?reason=).
+	if err := s.deps.Board.Delete(r.Context(), who.actor, id, r.URL.Query().Get("reason")); err != nil {
 		return err
 	}
 	writeNoContent(w)
