@@ -412,7 +412,14 @@ func (s *BoardService) Comment(ctx context.Context, actor domain.Actor, id int64
 	if err := rejectHiddenFromAgent(actor, map[string]string{"body": text}); err != nil {
 		return TicketDetail{}, err
 	}
-	return s.writer.change(ctx, actor, id, func(_ context.Context, _ Repos, ticket *domain.Ticket) ([]domain.TimelineEntry, error) {
+	// The owner's delegate comments on any ticket, leased or not, the way the
+	// owner would: steering a stuck worker must not need its lease (Ryan,
+	// 2026-12-05). Other agents still comment only on tickets they hold.
+	change := s.writer.change
+	if actor.SpeaksForTheOwner() {
+		change = s.writer.changeForOwner
+	}
+	return change(ctx, actor, id, func(_ context.Context, _ Repos, ticket *domain.Ticket) ([]domain.TimelineEntry, error) {
 		ticket.UpdatedAt = s.clock.Now()
 		entry := domain.NewEntry(ticket.ID, domain.TimelineComment, actor, ticket.UpdatedAt).WithBody(text)
 		return []domain.TimelineEntry{entry}, nil

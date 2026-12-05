@@ -110,8 +110,9 @@ func TestADelegateKeepsAutonomousTicketsMovingLikeTheManager(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create ordinary: %v", err)
 	}
-	_, err = f.board.Comment(f.ctx, delegate, plain.Ticket.ID, "nope")
-	requireErrorKind(t, err, domain.KindForbidden)
+	// Commenting is open to the delegate on every ticket
+	// (TestDelegateCommentsOnTicketsItDoesNotHold); changing an ordinary
+	// ticket's state is not.
 	_, err = f.board.Block(f.ctx, delegate, plain.Ticket.ID, "nope")
 	requireErrorKind(t, err, domain.KindForbidden)
 }
