@@ -72,9 +72,23 @@ from another machine or guess a host ID.
 By default, builds and caches use a private user directory on the largest
 usable local volume; explicit roots override discovery. New claims pause when
 either volume falls below the free-space reserve (50 GiB by default), or a disk
-check fails. Health reports continue. No old bundles, checkouts, logs or result
-journals are automatically removed. Operators must monitor and clean retained
-files themselves while no affected build is active.
+check fails. Health reports continue.
+
+The agent cleans up after itself. While no assignment runs, a janitor runs hourly,
+and every 10 minutes while the disk is below the reserve; new claims wait until
+it finishes. It removes:
+- job folders (bundle and command logs, already uploaded) after 3 days;
+- parked `*.broken-*` checkouts after 7 days;
+- slot checkouts no assignment has used for 14 days, or the least recently used
+  ones first while the disk is below the reserve (each assignment touches its
+  slot's lock file);
+- the oldest whole cache entries (a vcpkg archive, a NuGet package, a download)
+  once the cache root exceeds 40 GiB.
+
+Config keys `janitor_job_days`, `janitor_parked_days`, `janitor_slot_days` and
+`cache_cap_gib` override these defaults. Result journals and the service logs are
+never touched. Dependency trees a verification script keeps outside the build
+root are that script's to bound.
 
 Service output is under the application's `logs` directory. Each unique job
 folder retains its bundle, numbered command logs and any agent error diagnostic.
@@ -85,8 +99,8 @@ reused instead of rebuilt (a fresh MakerCAD/Qt/OCCT build took about an hour).
 Each job fetches its exact commit into the slot, checks it out with `--force`,
 removes untracked files but keeps git-ignored build output (`git clean -ffd`,
 without `-x`), and verifies HEAD before running anything. A slot checkout that
-cannot be updated is renamed to `*.broken-<job folder>` and replaced, never
-deleted. Common .NET, vcpkg (`VCPKG_DEFAULT_BINARY_CACHE`, `VCPKG_DOWNLOADS`),
+cannot be updated is renamed to `*.broken-<job folder>` and replaced; the
+janitor removes it after 7 days. Common .NET, vcpkg (`VCPKG_DEFAULT_BINARY_CACHE`, `VCPKG_DOWNLOADS`),
 ccache and sccache caches use the physical path of the configured cache root.
 Command logs retain at most 8 MiB each and note
 truncation; uploaded logs retain bounded head/tail excerpts. Result journals

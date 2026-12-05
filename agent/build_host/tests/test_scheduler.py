@@ -36,6 +36,8 @@ class SchedulerTests(unittest.TestCase):
         host.private_dir(root/'builds'); host.private_dir(root/'cache')
         board,clock=Board(),Clock()
         loop=host.AgentLoop(state,board,config,Facts(),clock=clock)
+        # Janitor timing has its own tests (test_janitor); keep it out of claim scheduling here.
+        loop.next_janitor=float('inf')
         return loop,board,clock
 
     def test_heartbeat_cadence_during_active_work_and_disabled(self):
@@ -58,6 +60,9 @@ class SchedulerTests(unittest.TestCase):
             loop.config['reserve_gib']=50
             with patch.object(host,'free_bytes',return_value=1): loop.tick()
             self.assertFalse(any(p.endswith('/claim') for _,p,_ in board.calls))
+            # Below the reserve the idle host starts the janitor at once; claims wait for it.
+            self.assertIsNotNone(loop.janitor_thread)
+            loop.janitor_thread.join(5)
             clock.now=10
             with patch.object(host,'free_bytes',return_value=100*host.GIB): loop.tick()
             self.assertTrue(any(p.endswith('/claim') for _,p,_ in board.calls))
