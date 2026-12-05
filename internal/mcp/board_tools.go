@@ -40,7 +40,7 @@ func BoardTools(services Services) []Tool {
 		managerFlags{services}, answerQuestions{services}, unblockTicket{services}, deleteTicket{services},
 		getVerdicts{services}, reportCleanMerge{services}, splitTicket{services},
 		listQuarantine{services}, quarantineTest{services}, ignoreOverlap{services}, rehomeRepo{services},
-		setBuildTargets{services}, setBuildHostCapabilities{services},
+		setBuildTargets{services}, setBuildHostCapabilities{services}, pauseBuildHost{services}, resumeBuildHost{services},
 	}, ciTools(services)...)
 }
 

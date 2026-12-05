@@ -126,6 +126,63 @@ func (t setBuildHostCapabilities) Call(ctx context.Context, actor domain.Actor, 
 	return fmt.Sprintf("%s now carries [%s].", host.Name, strings.Join(host.Capabilities, ", ")), nil
 }
 
+// pauseBuildHost and resumeBuildHost let the owner's delegate drain a build host
+// (for an agent upgrade, a reboot or disk work) and put it back to work.
+type pauseBuildHost struct{ s Services }
+
+func (pauseBuildHost) Definition() Definition {
+	return Definition{
+		Name: "pause_build_host",
+		Description: "Stop a build host from claiming new build jobs. The jobs it is running finish and report as usual, so the host drains; " +
+			"use it before upgrading the host's agent, rebooting it or working on its disks, then resume_build_host. " +
+			"Logged with who paused it and why. Delegate token (or a person) only, with a reason.",
+		InputSchema: object(map[string]any{
+			"host":   prop("string", "The host's name, for example idaho."),
+			"reason": prop("string", "Why the host is paused, in a sentence."),
+		}, "host", "reason"),
+	}
+}
+
+func (t pauseBuildHost) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	return setBuildHostPaused(ctx, t.s, actor, raw, true)
+}
+
+type resumeBuildHost struct{ s Services }
+
+func (resumeBuildHost) Definition() Definition {
+	return Definition{
+		Name:        "resume_build_host",
+		Description: "Let a paused build host claim build jobs again. Logged with who resumed it and why. Delegate token (or a person) only, with a reason.",
+		InputSchema: object(map[string]any{
+			"host":   prop("string", "The host's name, for example idaho."),
+			"reason": prop("string", "Why the host goes back to work, in a sentence."),
+		}, "host", "reason"),
+	}
+}
+
+func (t resumeBuildHost) Call(ctx context.Context, actor domain.Actor, raw json.RawMessage) (string, error) {
+	return setBuildHostPaused(ctx, t.s, actor, raw, false)
+}
+
+func setBuildHostPaused(ctx context.Context, s Services, actor domain.Actor, raw json.RawMessage, paused bool) (string, error) {
+	var args struct {
+		Host   string `json:"host"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeArguments(raw, &args); err != nil {
+		return "", err
+	}
+	host, err := s.BuildHosts.SetPaused(ctx, actor, args.Host, paused, args.Reason)
+	if err != nil {
+		return "", err
+	}
+	if !host.Enabled {
+		running := len(host.RunningJobIDs)
+		return fmt.Sprintf("%s is paused: it claims no new jobs and finishes the %d it was running at its last heartbeat.", host.Name, running), nil
+	}
+	return fmt.Sprintf("%s is claiming build jobs again.", host.Name), nil
+}
+
 type rehomeRepo struct{ s Services }
 
 func (rehomeRepo) Definition() Definition {
