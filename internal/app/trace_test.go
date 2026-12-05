@@ -228,7 +228,7 @@ func TestDeletingATicketLeavesANoteOnRelatedTickets(t *testing.T) {
 	if _, err := f.board.LinkTickets(f.ctx, owner, doomed, string(domain.RelationFollowUpOf), keep); err != nil {
 		t.Fatalf("link: %v", err)
 	}
-	if err := f.board.Delete(f.ctx, owner, doomed); err != nil {
+	if err := f.board.Delete(f.ctx, owner, doomed, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	detail := f.detail(keep)

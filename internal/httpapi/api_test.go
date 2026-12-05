@@ -314,6 +314,24 @@ func TestAgentsCannotDeleteTraceRecords(t *testing.T) {
 	agent.expect(http.StatusForbidden, "POST", "/api/v1/tickets/1/decisions", `{"summary":"agent without lease"}`)
 }
 
+func TestTheDelegateDeletesTicketsWithAReasonOverRESTAndMCP(t *testing.T) {
+	browser, token := signedIn(t)
+	browser.expect(http.StatusCreated, "POST", "/api/v1/tickets", `{"kind":"story","title":"one"}`)
+	browser.expect(http.StatusCreated, "POST", "/api/v1/tickets", `{"kind":"story","title":"two"}`)
+	delegate := browser.asAgent(browser.expect(http.StatusCreated, "POST", "/api/v1/tokens", `{"name":"chat","is_delegate":true}`)["secret"].(string))
+	browser.asAgent(token).expect(http.StatusForbidden, "DELETE", "/api/v1/tickets/1?reason=worker", "")
+	delegate.expect(http.StatusBadRequest, "DELETE", "/api/v1/tickets/1", "")
+	delegate.expect(http.StatusNoContent, "DELETE", "/api/v1/tickets/1?reason=owner+agreed", "")
+	browser.expect(http.StatusNotFound, "GET", "/api/v1/tickets/1", "")
+
+	reply := delegate.expect(http.StatusOK, "POST", "/mcp",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_ticket","arguments":{"id":2,"reason":"duplicate; owner agreed"}}}`)
+	if reply["result"].(map[string]any)["isError"].(bool) {
+		t.Fatalf("delete_ticket: %v", reply)
+	}
+	browser.expect(http.StatusNotFound, "GET", "/api/v1/tickets/2", "")
+}
+
 func TestSettingsAreReadByAnyoneAndChangedByPeople(t *testing.T) {
 	browser, token := signedIn(t)
 	agent := browser.asAgent(token)

@@ -149,7 +149,8 @@ Every tool is also in the REST API with the same bearer token
 | Records | `update_ticket`, `add_comment`, `add_work_link`, `record_decision`, `link_tickets`, `find_tickets_for_work` |
 | Filing | `create_ticket`, `create_autonomous_ticket` |
 | Delivery | `report_pr_state`, `report_deploy`, `get_verdicts`, `report_clean_merge` |
-| Manager and delegate | `manager_flags`, `answer_questions`, `unblock_ticket`, `ci_status`, `ci_failed_log`, `ci_rerun`, `ci_cancel`, `requeue_build_job`, `quarantine_test`, `list_quarantine`, `ignore_overlap`, `set_build_targets`, `set_build_host_capabilities`, `rehome_repo` |
+| Manager and delegate | `manager_flags`, `answer_questions` (the delegate on any ticket, the manager on autonomous ones), `unblock_ticket`, `ci_status`, `ci_failed_log`, `ci_rerun`, `ci_cancel`, `requeue_build_job`, `quarantine_test`, `list_quarantine`, `ignore_overlap`, `set_build_targets`, `set_build_host_capabilities`, `rehome_repo` |
+| Delegate only | `delete_ticket` (with a reason, only when the owner agreed) |
 
 A claim returns one markdown brief: the request, spec, design, every answer,
 recent comments, verdicts and explicit instructions for the next step.

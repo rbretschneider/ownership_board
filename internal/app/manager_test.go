@@ -116,12 +116,14 @@ func TestADelegateKeepsAutonomousTicketsMovingLikeTheManager(t *testing.T) {
 	requireErrorKind(t, err, domain.KindForbidden)
 }
 
-func TestADelegateMayAnswerOnlyAutonomousTickets(t *testing.T) {
+// The board manager answers only autonomous tickets; the owner's delegate may
+// answer any (TestDelegateAnswersQuestionsOnAnyTicket).
+func TestTheManagerMayAnswerOnlyAutonomousTickets(t *testing.T) {
 	f := newFixture(t)
 	id := f.ticket("idea", 0)
 	asked, _ := f.agentAsk(id, ask("Mobile too?"))
 	choice := 0
-	_, err := f.board.Answer(f.ctx, delegate, id, []domain.AnswerDraft{{QuestionID: asked.Questions[0].ID, Choice: &choice}})
+	_, err := f.board.Answer(f.ctx, manager, id, []domain.AnswerDraft{{QuestionID: asked.Questions[0].ID, Choice: &choice}})
 	requireErrorKind(t, err, domain.KindForbidden)
 
 	api := f.repo("acme/api")

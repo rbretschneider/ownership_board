@@ -140,11 +140,11 @@ the repo approval rules, otherwise design. No human drop target selects PR.
 
 | Method | Path | Body | Result |
 |--------|------|------|--------|
-| POST   | `/api/v1/tickets/{id}/answers` | `{answers: Answer[]}` | `TicketDetail` (once nothing is open the ticket is claimable again in the same stage) |
+| POST   | `/api/v1/tickets/{id}/answers` | `{answers: Answer[]}` | `TicketDetail` (once nothing is open the ticket is claimable again in the same stage). The owner's delegate token may answer on any ticket, the board manager on autonomous tickets only. |
 | POST   | `/api/v1/tickets/{id}/approve` | `{checkpoint, revision}` | `TicketDetail` |
 | POST   | `/api/v1/tickets/{id}/request-changes` | `{checkpoint, revision, comment}` | `TicketDetail` |
 | POST   | `/api/v1/tickets/{id}/unblock` | `{comment?}` | `TicketDetail` |
-| DELETE | `/api/v1/tickets/{id}` | | `204` |
+| DELETE | `/api/v1/tickets/{id}?reason=` | | `204`. The owner's delegate token may delete too, and must give `reason` (`400` without it); the board manager and other agents get `403`. The reason is recorded on linked tickets and in the board log. |
 | POST   | `/api/v1/repos` | `{full_name, url?, description?, color?}` | `Repo` (added by hand) |
 | PATCH  | `/api/v1/repos/{id}` | `{color?, description?, treat_as_public?, require_spec_approval?, require_design_approval?, overlap_ignore?}` | `Repo` |
 | *      | `/api/v1/connections/...` | | Provider connections, admin only: see [connections.md](connections.md#api-admins-only-agents-get-403) |

@@ -451,7 +451,9 @@ func (s *BoardService) Ask(ctx context.Context, actor domain.Actor, id int64, in
 }
 
 // Answer records a person's answers. Once nothing is left open the ticket is
-// claimable again in the stage it was asked from.
+// claimable again in the stage it was asked from. The owner's delegate agent
+// answers on any ticket, as the owner would; the board manager only on
+// autonomous ones (Ryan, 2026-12-05).
 func (s *BoardService) Answer(ctx context.Context, actor domain.Actor, id int64, answers []domain.AnswerDraft) (TicketDetail, error) {
 	if !actor.IsHuman() && !actor.ActsForTheOwner() {
 		return TicketDetail{}, domain.Forbiddenf("only a person, the board manager or a delegate token can answer questions")
@@ -459,7 +461,11 @@ func (s *BoardService) Answer(ctx context.Context, actor domain.Actor, id int64,
 	if len(answers) == 0 {
 		return TicketDetail{}, domain.Invalidf("answers are required")
 	}
-	return s.writer.change(ctx, actor, id, func(ctx context.Context, repos Repos, ticket *domain.Ticket) ([]domain.TimelineEntry, error) {
+	change := s.writer.change
+	if actor.SpeaksForTheOwner() {
+		change = s.writer.changeForOwner
+	}
+	return change(ctx, actor, id, func(ctx context.Context, repos Repos, ticket *domain.Ticket) ([]domain.TimelineEntry, error) {
 		round, _, answeredQuestions, err := s.applyAnswers(ctx, repos, ticket.ID, answers, actor)
 		if err != nil {
 			return nil, err
@@ -474,10 +480,22 @@ func (s *BoardService) Answer(ctx context.Context, actor domain.Actor, id int64,
 	})
 }
 
-// Delete removes a ticket and its history.
-func (s *BoardService) Delete(ctx context.Context, actor domain.Actor, id int64) error {
-	if !actor.IsHuman() {
-		return domain.Forbiddenf("only a person can delete tickets")
+// maxDeleteReason bounds the reason an agent gives for deleting a ticket.
+const maxDeleteReason = 500
+
+// Delete removes a ticket and its history. A person may delete any ticket.
+// The owner's delegate agent may too, with a reason, when the owner said so in
+// a chat (Ryan, 2026-12-05); the board manager and workers may not.
+func (s *BoardService) Delete(ctx context.Context, actor domain.Actor, id int64, reason string) error {
+	if !actor.IsHuman() && !actor.SpeaksForTheOwner() {
+		return domain.Forbiddenf("only a person or the owner's delegate agent can delete tickets")
+	}
+	reason = strings.TrimSpace(reason)
+	if actor.IsAgent() && reason == "" {
+		return domain.Invalidf("reason is required: say why the ticket is deleted and that the owner agreed")
+	}
+	if len(reason) > maxDeleteReason {
+		return domain.Invalidf("reason is at most %d bytes", maxDeleteReason)
 	}
 	var ticket domain.Ticket
 	var events []Event
@@ -493,20 +511,20 @@ func (s *BoardService) Delete(ctx context.Context, actor domain.Actor, id int64)
 		if err := repos.Tickets().Delete(ctx, id); err != nil {
 			return err
 		}
-		events, err = s.noteDeletedRelations(ctx, repos, ticket, relations, actor)
+		events, err = s.noteDeletedRelations(ctx, repos, ticket, relations, actor, reason)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	deleted := Event{Type: domain.TimelineDeleted, TicketID: id, Title: ticket.Title, Lane: ticket.Lane, Actor: actor}
+	deleted := Event{Type: domain.TimelineDeleted, TicketID: id, Title: ticket.Title, Lane: ticket.Lane, Actor: actor, Detail: reason}
 	s.writer.sink.Publish(ctx, append(events, deleted))
 	return nil
 }
 
 // noteDeletedRelations leaves a line on every ticket that was linked to a
 // deleted one, so the surviving side still knows the link existed.
-func (s *BoardService) noteDeletedRelations(ctx context.Context, repos Repos, deleted domain.Ticket, relations []domain.Relation, actor domain.Actor) ([]Event, error) {
+func (s *BoardService) noteDeletedRelations(ctx context.Context, repos Repos, deleted domain.Ticket, relations []domain.Relation, actor domain.Actor, reason string) ([]Event, error) {
 	var events []Event
 	for _, relation := range relations {
 		otherID := relation.FromID
@@ -519,6 +537,9 @@ func (s *BoardService) noteDeletedRelations(ctx context.Context, repos Repos, de
 		}
 		entry := domain.NewEntry(other.ID, domain.TimelineRelation, actor, s.clock.Now()).
 			With("kind", string(relation.Kind)).With("ticket_id", deleted.ID).With("deleted", true)
+		if reason != "" {
+			entry = entry.With("reason", reason)
+		}
 		recorded, err := record(ctx, repos, other, []domain.TimelineEntry{entry})
 		if err != nil {
 			return nil, err

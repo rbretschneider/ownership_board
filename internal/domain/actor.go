@@ -54,6 +54,15 @@ func (a Actor) ActsForTheOwner() bool {
 	return a.IsAgent() && (a.IsManager || a.IsDelegate)
 }
 
+// SpeaksForTheOwner reports whether the actor is the owner's delegate agent:
+// the chat agent that acts on the owner's explicit say-so. Beyond what
+// ActsForTheOwner allows, it may answer questions on any ticket and delete
+// tickets the owner agreed to remove. The board manager may not.
+// (Ryan, 2026-12-05.)
+func (a Actor) SpeaksForTheOwner() bool {
+	return a.IsAgent() && a.IsDelegate
+}
+
 // MayFileAutonomous reports whether the actor may file a ticket that runs to
 // a pull request without stopping for the owner.
 func (a Actor) MayFileAutonomous() bool {
