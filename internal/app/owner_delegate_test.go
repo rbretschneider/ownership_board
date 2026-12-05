@@ -41,6 +41,21 @@ func TestOnlyTheOwnerOrTheDelegateDeletesTickets(t *testing.T) {
 	}
 }
 
+func TestDelegateCommentsOnTicketsItDoesNotHold(t *testing.T) {
+	f := newFixture(t)
+	id := f.ticket("held by nobody", 0)
+	_, err := f.board.Comment(f.ctx, agent, id, "worker without a lease")
+	requireErrorKind(t, err, domain.KindForbidden)
+	detail, err := f.board.Comment(f.ctx, delegate, id, "split this into two stories")
+	if err != nil {
+		t.Fatalf("delegate comment: %v", err)
+	}
+	last := detail.Timeline[len(detail.Timeline)-1]
+	if last.Type != domain.TimelineComment || last.Body != "split this into two stories" || last.Actor.Name != delegate.Name {
+		t.Fatalf("last entry = %+v", last)
+	}
+}
+
 func TestDelegateAnswersQuestionsOnAnyTicket(t *testing.T) {
 	f := newFixture(t)
 	id := f.ticket("ordinary, not autonomous", 0)
