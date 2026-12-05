@@ -56,6 +56,64 @@ func TestDelegateRetagsABuildHostByName(t *testing.T) {
 	}
 }
 
+// 2026-12-05: idaho never went idle long enough for its agent upgrade, and only
+// the web UI could stop it claiming. The owner's delegate pauses and resumes a
+// host by name, with a reason that is logged; workers and the manager cannot.
+func TestDelegatePausesAndResumesABuildHost(t *testing.T) {
+	f := newFixture(t)
+	f.store.SQL().Exec(`INSERT INTO users(id,name,email,created_at) VALUES(1,'Owner','o@example.com','2026-01-01T00:00:00.000Z')`)
+	var logs bytes.Buffer
+	s := app.NewBuildHostService(f.store, f.clock, slog.New(slog.NewTextHandler(&logs, nil)), nil)
+	code, err := s.CreatePairingCode(f.ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := ed25519.NewKeyFromSeed(make([]byte, 32))
+	if _, err := s.Pair(f.ctx, app.BuildHostPairInput{Code: code.Code.Reveal(), Name: "idaho", PublicKey: base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), Facts: []byte(machineFacts)}); err != nil {
+		t.Fatal(err)
+	}
+	reason := "drain idaho for its agent 1.3 upgrade"
+	for _, actor := range []domain.Actor{agent, manager} {
+		if _, err := s.SetPaused(f.ctx, actor, "idaho", true, reason); domain.KindOf(err) != domain.KindForbidden {
+			t.Fatalf("%s paused a host: %v", actor.Name, err)
+		}
+	}
+	if _, err := s.SetPaused(f.ctx, delegate, "idaho", true, " "); domain.KindOf(err) != domain.KindInvalid {
+		t.Fatalf("a delegate paused without a reason: %v", err)
+	}
+	if _, err := s.SetPaused(f.ctx, delegate, "maine-win", true, reason); domain.KindOf(err) != domain.KindNotFound || !strings.Contains(err.Error(), "idaho") {
+		t.Fatalf("an unknown host should name the known ones: %v", err)
+	}
+	host, err := s.SetPaused(f.ctx, delegate, "IDAHO", true, reason)
+	if err != nil || host.Enabled {
+		t.Fatalf("pause: %+v %v", host, err)
+	}
+	if stored, err := s.Get(f.ctx, owner, host.ID); err != nil || stored.Enabled {
+		t.Fatalf("stored host after pause: %+v %v", stored, err)
+	}
+	if !strings.Contains(logs.String(), "build_host.paused") || !strings.Contains(logs.String(), reason) || !strings.Contains(logs.String(), delegate.Name) {
+		t.Fatalf("the pause, its reason and who did it are not logged: %s", logs.String())
+	}
+	logs.Reset()
+	if _, err := s.SetPaused(f.ctx, delegate, "idaho", true, reason); err != nil || logs.Len() != 0 {
+		t.Fatalf("pausing a paused host should change and log nothing: %v %s", err, logs.String())
+	}
+	back := "agent 1.3 installed"
+	host, err = s.SetPaused(f.ctx, delegate, "idaho", false, back)
+	if err != nil || !host.Enabled {
+		t.Fatalf("resume: %+v %v", host, err)
+	}
+	if !strings.Contains(logs.String(), "build_host.resumed") || !strings.Contains(logs.String(), back) {
+		t.Fatalf("the resume and its reason are not logged: %s", logs.String())
+	}
+	if _, err := s.Revoke(f.ctx, owner, host.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetPaused(f.ctx, delegate, "idaho", false, back); domain.KindOf(err) != domain.KindConflict {
+		t.Fatalf("a revoked host was resumed: %v", err)
+	}
+}
+
 func TestDelegateSetsARepoBuildTargets(t *testing.T) {
 	f := newFixture(t, &scriptedSource{names: []string{"example/app"}})
 	if err := f.repos.Sync(f.ctx); err != nil {

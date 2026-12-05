@@ -137,19 +137,9 @@ func (s *BuildHostService) SetCapabilities(ctx context.Context, actor domain.Act
 	changed := false
 	now := s.clock.Now().UTC().Truncate(time.Millisecond)
 	err := s.store.Write(ctx, func(r Repos) error {
-		hosts, err := r.BuildHosts().List(ctx)
-		if err != nil {
+		var err error
+		if h, err = hostNamed(ctx, r, name); err != nil {
 			return err
-		}
-		names := make([]string, 0, len(hosts))
-		for _, candidate := range hosts {
-			names = append(names, candidate.Name)
-			if strings.EqualFold(candidate.Name, strings.TrimSpace(name)) {
-				h = candidate
-			}
-		}
-		if h.ID == 0 {
-			return domain.NotFoundf("no build host named %q; hosts: %s", name, strings.Join(names, ", "))
 		}
 		before = slices.Clone(h.Capabilities)
 		if err := h.ApplyEdit(domain.BuildHostEdit{Capabilities: &capabilities}); err != nil {
@@ -168,6 +158,73 @@ func (s *BuildHostService) SetCapabilities(ctx context.Context, actor domain.Act
 		s.audit(ctx, "build_host.capabilities_set", actor, now, h.ID, "name", h.Name, "before", before, "capabilities", h.Capabilities, "reason", reason)
 	}
 	return h, nil
+}
+
+// SetPaused pauses or resumes the host named name. A paused host claims no new
+// build jobs; the jobs it is running finish and report as usual, so the host
+// drains. That is how an operator upgrades a busy host's agent without losing
+// hours of work: pause, wait for its running jobs to end, upgrade, resume. A
+// person or the owner's delegate agent may do it; the agent must say why, and
+// every change is logged with who did it and that reason. (Ryan, 2026-12-05:
+// idaho never went idle long enough for its agent 1.3 upgrade, and only the
+// web UI could stop it claiming.)
+func (s *BuildHostService) SetPaused(ctx context.Context, actor domain.Actor, name string, paused bool, reason string) (domain.BuildHost, error) {
+	if !actor.IsHuman() && !(actor.IsAgent() && actor.IsDelegate) {
+		return domain.BuildHost{}, domain.Forbiddenf("only a person or the owner's delegate agent can pause or resume a build host")
+	}
+	reason = strings.TrimSpace(reason)
+	if actor.IsAgent() && reason == "" {
+		return domain.BuildHost{}, domain.Invalidf("reason is required: say why the host is paused or resumed")
+	}
+	if len(reason) > maxCapabilityReason {
+		return domain.BuildHost{}, domain.Invalidf("reason is at most %d bytes", maxCapabilityReason)
+	}
+	enabled := !paused
+	var h domain.BuildHost
+	changed := false
+	now := s.clock.Now().UTC().Truncate(time.Millisecond)
+	err := s.store.Write(ctx, func(r Repos) error {
+		var err error
+		if h, err = hostNamed(ctx, r, name); err != nil {
+			return err
+		}
+		if h.Enabled == enabled {
+			return nil
+		}
+		if err := h.ApplyEdit(domain.BuildHostEdit{Enabled: &enabled}); err != nil {
+			return err
+		}
+		changed = true
+		return r.BuildHosts().Update(ctx, h)
+	})
+	if err != nil {
+		return domain.BuildHost{}, err
+	}
+	if changed {
+		event := "build_host.resumed"
+		if paused {
+			event = "build_host.paused"
+		}
+		s.audit(ctx, event, actor, now, h.ID, "name", h.Name, "enabled", h.Enabled, "reason", reason)
+	}
+	return h, nil
+}
+
+// hostNamed finds a build host by name, ignoring case; the error lists the
+// hosts there are, so an agent can correct a typo.
+func hostNamed(ctx context.Context, r Repos, name string) (domain.BuildHost, error) {
+	hosts, err := r.BuildHosts().List(ctx)
+	if err != nil {
+		return domain.BuildHost{}, err
+	}
+	names := make([]string, 0, len(hosts))
+	for _, candidate := range hosts {
+		names = append(names, candidate.Name)
+		if strings.EqualFold(candidate.Name, strings.TrimSpace(name)) {
+			return candidate, nil
+		}
+	}
+	return domain.BuildHost{}, domain.NotFoundf("no build host named %q; hosts: %s", name, strings.Join(names, ", "))
 }
 
 func (s *BuildHostService) change(ctx context.Context, actor domain.Actor, id int64, event string, fn func(Repos, *domain.BuildHost, time.Time) (bool, error)) (domain.BuildHost, error) {
