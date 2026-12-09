@@ -679,13 +679,26 @@ func loadBoard(ctx context.Context, repos Repos, filter TicketFilter) (Board, er
 			splitFrom[child.ID] = parentID
 		}
 	}
+	settings, err := loadSettings(ctx, repos)
+	if err != nil {
+		return Board{}, err
+	}
+	fullRepos, err := autonomousFullRepos(ctx, repos, settings)
+	if err != nil {
+		return Board{}, err
+	}
 	summaries := make([]TicketSummary, 0, len(tickets))
 	for _, ticket := range tickets {
+		hold, heldBy, err := boardHold(ctx, repos, ticket, ticket.IsAutonomous && slices.Contains(fullRepos, ticket.RepoID))
+		if err != nil {
+			return Board{}, err
+		}
 		summaries = append(summaries, TicketSummary{
 			Ticket: ticket, OpenQuestions: openCounts[ticket.ID], WaitingOn: waiting[ticket.ID],
 			Attempts: domain.CountStageAttempts(byTicket[ticket.ID]), Usage: usage[ticket.ID],
 			Build: builds[ticket.ID], Verdicts: verdicts[ticket.ID],
 			SplitFrom: splitFrom[ticket.ID], SplitInto: splits[ticket.ID],
+			Hold: hold, HeldBy: heldBy,
 		})
 	}
 	return Board{Lanes: domain.Lanes(), Stages: domain.Stages(), Repos: codeRepos, Tickets: summaries}, nil

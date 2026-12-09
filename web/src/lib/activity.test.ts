@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TicketSummary } from "../api/types";
-import { cardActivity, cardTone } from "./activity";
+import { cardActivity, cardTone, holdTitle } from "./activity";
 const ticket = { stage: "build", lane: "in_progress", blocked_reason: "", waiting_on: [], needs_owner: false, open_questions: 0, lease: {holder: "codex_1", expires_at: "2099-01-01"}, work_model: "gpt-6.1-sol" } as unknown as TicketSummary;
 describe("card activity", () => {
   it("separates queued and active target builds from agent work", () => {
@@ -28,12 +28,23 @@ describe("card activity", () => {
     expect(cardTone(ticket)).toBe(" card--working");
   });
   it("never animates queued work or an inactive reviewer model", () => {
-    expect(cardActivity({...ticket, lease: null, work_model: "gpt-6.1-sol � adversarial review"})).toMatchObject({label: "Queued", working: false});
+    expect(cardActivity({...ticket, lease: null, work_model: "gpt-6.1-sol � adversarial review"})).toMatchObject({label: "Waiting for a worker", working: false});
     expect(cardActivity({...ticket, stage: "pr", lease: null})).toMatchObject({label: "Awaiting review", working: false});
     expect(cardTone({...ticket, stage: "ready", lane: "todo", lease: null})).toBe("");
     expect(cardTone({...ticket, lease: null})).toBe(" card--idle");
     expect(cardTone({...ticket, stage: "done"})).toBe("");
   });
+});
+
+// 2026-12-09, Ryan on a bare "Queued" pill: "what the fuck are those tasks doing??"
+it("says which tickets a held build waits for, and why", () => {
+ const held = {...ticket, lease: null, hold: "its build shares files with a build under way", held_by: [318, 423]};
+ expect(cardActivity(held)).toMatchObject({label: "Shares files with #318, #423", held: true, working: false, blocked: false});
+ expect(holdTitle(held)).toBe("Agents cannot start this yet: its build shares files with a build under way. It starts once #318, #423 merge, so the changes never conflict.");
+ expect(holdTitle({...held, held_by: [318]})).toContain("once #318 merges");
+ expect(cardActivity({...held, held_by: [], hold: "its repo has every autonomous slot in use"}).label).toBe("Held");
+ // A live claim wins: the hold only explains an idle card.
+ expect(cardActivity({...held, lease: ticket.lease}).label).toBe("Building");
 });
 
 it("labels completed work Merged", () => {

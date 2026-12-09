@@ -80,6 +80,8 @@ type ticketSummaryDTO struct {
 	Branch         string         `json:"branch"`
 	OpenQuestions  int            `json:"open_questions"`
 	WaitingOn      []int64        `json:"waiting_on"`
+	Hold           string         `json:"hold"`
+	HeldBy         []int64        `json:"held_by"`
 	Lease          *domain.Lease  `json:"lease"`
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
@@ -237,6 +239,7 @@ func toSummary(summary app.TicketSummary) ticketSummaryDTO {
 		IsAutonomous: t.IsAutonomous, IsHealthCheck: t.IsHealthCheck, Account: t.Account,
 		SpecRevision: t.SpecRevision, DesignRevision: t.DesignRevision,
 		PRURL: t.PRURL, Branch: t.Branch, OpenQuestions: summary.OpenQuestions, WaitingOn: nonNilIDs(summary.WaitingOn), Lease: activeLease(t),
+		Hold: summary.Hold, HeldBy: nonNilIDs(summary.HeldBy),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, LaneChangedAt: t.LaneChangedAt,
 		Attempts: attemptsDTO(summary.Attempts), Usage: toUsage(summary.Usage), Build: toBuildClock(summary.Build),
 		Verdicts:  nonNilVerdicts(summary.Verdicts),

@@ -1,6 +1,6 @@
 import type { TicketSummary } from "../api/types";
 import { isCompletedStage } from "./stages";
-export function cardActivity(t: TicketSummary, now = Date.now()): { label: string; working: boolean; blocked: boolean; buildServer?: boolean; activeBuild?: boolean; target?: string } {
+export function cardActivity(t: TicketSummary, now = Date.now()): { label: string; working: boolean; blocked: boolean; held?: boolean; buildServer?: boolean; activeBuild?: boolean; target?: string } {
   if (t.blocked_reason || t.waiting_on.length) return { label: t.blocked_reason ? "Blocked" : "Waiting", working: false, blocked: true };
   if (t.stage === "deploying") return { label: "Deploying", working: hasLiveLease(t, now), blocked: false };
   if (t.stage === "deployed") return { label: "Deployed", working: false, blocked: false };
@@ -23,7 +23,19 @@ export function cardActivity(t: TicketSummary, now = Date.now()): { label: strin
     const labels = { deploying: "Deploying", refine: "Refining", ready: "Starting", epic: "Split", design: "Designing", build: "Building", spec_review: "Reviewing", design_review: "Reviewing", pr: "Reviewing" };
     return { label: labels[t.stage], working: true, blocked: false };
   }
-  return { label: ["spec_review", "design_review", "pr"].includes(t.stage) ? "Awaiting review" : "Queued", working: false, blocked: false };
+  // The board says why it holds the ticket back, so the card never just says "Queued"
+  // (2026-12-09, Ryan: "wtf does queued mean ... what the fuck are those tasks doing??").
+  if (t.hold) {
+    const by = t.held_by ?? [];
+    return { label: by.length ? `Shares files with ${by.map((id) => `#${id}`).join(", ")}` : "Held", working: false, blocked: false, held: true };
+  }
+  return { label: ["spec_review", "design_review", "pr"].includes(t.stage) ? "Awaiting review" : "Waiting for a worker", working: false, blocked: false };
+}
+/** The card's hover text for a held ticket: the board's reason and what releases it. */
+export function holdTitle(t: TicketSummary): string {
+  const by = t.held_by ?? [];
+  const refs = by.map((id) => `#${id}`).join(", ");
+  return `Agents cannot start this yet: ${t.hold}.` + (by.length ? ` It starts once ${refs} ${by.length === 1 ? "merges" : "merge"}, so the changes never conflict.` : "");
 }
 export function hasLiveLease(t: TicketSummary, now = Date.now()): boolean {
   return t.lease !== null && Date.parse(t.lease.expires_at) > now;

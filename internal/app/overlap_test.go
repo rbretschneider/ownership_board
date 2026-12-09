@@ -47,6 +47,42 @@ func TestABuildSharingFilesWithOneUnderWayWaitsUntilItMerges(t *testing.T) {
 	}
 }
 
+// 2026-12-09, Ryan on a card that only said "Queued": "what the fuck are those
+// tasks doing??". The board names the hold and the tickets it waits for.
+func TestTheBoardNamesTheBuildsAHeldBuildWaitsFor(t *testing.T) {
+	f := newFixture(t)
+	api := f.repo("acme/api")
+	first, overlapping, separate := f.ticket("first", api.ID), f.ticket("overlapping", api.ID), f.ticket("separate", api.ID)
+	for _, id := range []int64{first, overlapping, separate} {
+		f.toReady(id)
+	}
+	f.toBuildWith(separate, "Add src/export/src/StlWriter.cpp and its tests.")
+	f.toBuildWith(overlapping, "Extend src/rebuild/src/RebuildEngine.cpp for suppression.")
+	f.toBuildWith(first, "Change `src/rebuild/src/RebuildEngine.cpp` and src/rebuild/include/mc/rebuild/ModelState.h.")
+	f.mustClaim(agent, app.ClaimInput{})
+	branch := "ob/first"
+	if _, err := f.board.Edit(f.ctx, agent, first, domain.TicketEdit{Branch: &branch}); err != nil {
+		t.Fatalf("set branch: %v", err)
+	}
+
+	board, err := f.board.Board(f.ctx, app.RepoScope{})
+	if err != nil {
+		t.Fatalf("board: %v", err)
+	}
+	for _, s := range board.Tickets {
+		switch s.Ticket.ID {
+		case overlapping:
+			if s.Hold == "" || len(s.HeldBy) != 1 || s.HeldBy[0] != first {
+				t.Fatalf("held build: hold %q held by %v, want a reason and [%d]", s.Hold, s.HeldBy, first)
+			}
+		case first, separate:
+			if s.Hold != "" || len(s.HeldBy) != 0 {
+				t.Fatalf("#%d: hold %q held by %v, want none", s.Ticket.ID, s.Hold, s.HeldBy)
+			}
+		}
+	}
+}
+
 func TestANewerBuildDoesNotOvertakeAnOlderHeldBuildSharingItsFiles(t *testing.T) {
 	f := newFixture(t)
 	api := f.repo("acme/api")

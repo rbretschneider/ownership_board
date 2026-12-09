@@ -8,7 +8,7 @@ import type { Repo, Stage, TicketSummary } from "../../api/types";
 import { useLeaseClock } from "../../hooks/useLeaseClock";
 import { useTick } from "../../hooks/useTick";
 import { buildClockText } from "../../lib/buildClock";
-import { cardActivity, hasLiveLease } from "../../lib/activity";
+import { cardActivity, hasLiveLease, holdTitle } from "../../lib/activity";
 import { ticketRefs } from "../../lib/relations";
 import { modelFamily, parseWorkModel, shortTarget } from "../../lib/workModel";
 import { MiningSprite } from "./MiningSprite";
@@ -77,7 +77,8 @@ export function TicketCardContent({ ticket, stages, repo, now }: { ticket: Ticke
     : activity.buildServer ? `Build server · ${phase} · ${activity.target}`
     : isBlocked ? `Blocked: ${ticket.blocked_reason}`
     : isWaiting ? "Agents cannot claim this until these tickets are merged"
-    : `${ticket.is_autonomous ? "On autopilot · " : ""}${activity.label === "Queued" ? "Waiting for a worker" : activity.label}`;
+    : activity.held ? holdTitle(ticket)
+    : `${ticket.is_autonomous ? "On autopilot · " : ""}${activity.label}`;
   // How long the build job has run (or waited), ticking while it is open.
   const tick = useTick(now === undefined && activity.buildServer === true && Boolean(ticket.build));
   const buildClock = !pr && activity.buildServer ? buildClockText(ticket.build, now ?? tick) : undefined;

@@ -70,6 +70,11 @@ func writeTicketLine(b *strings.Builder, summary app.TicketSummary, repo string,
 	if len(summary.WaitingOn) > 0 {
 		fmt.Fprintf(b, ", waiting on %s", ticketRefs(summary.WaitingOn))
 	}
+	if summary.Hold != "" && len(summary.HeldBy) > 0 {
+		fmt.Fprintf(b, ", held: shares files with %s", ticketRefs(summary.HeldBy))
+	} else if summary.Hold != "" {
+		fmt.Fprintf(b, ", held: %s", summary.Hold)
+	}
 	if ticket.Lease != nil {
 		fmt.Fprintf(b, ", leased by %s", oneLineText(runners.Label(ticket.Lease.Holder)))
 	}

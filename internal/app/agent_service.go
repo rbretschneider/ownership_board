@@ -340,24 +340,31 @@ func isHot(ctx context.Context, repos Repos, ticketID int64) (bool, error) {
 // started build is never held back, so held tickets only ever wait on work
 // that can finish.
 func heldByOverlap(ctx context.Context, repos Repos, ticket domain.Ticket) (bool, error) {
+	holders, err := overlapHolders(ctx, repos, ticket)
+	return len(holders) > 0, err
+}
+
+// overlapHolders lists, in id order, the builds that hold ticket back under
+// heldByOverlap's rule, so the board can say which tickets it waits for.
+func overlapHolders(ctx context.Context, repos Repos, ticket domain.Ticket) ([]int64, error) {
 	// A bug is never held back: it repairs main, and the stories it shares
 	// files with are often waiting on that repair to merge (2026-11-12: #160
 	// waited behind PRs that could not pass until #160 landed).
 	if ticket.IsHealthCheck || ticket.Kind == domain.KindBug || ticket.RepoID == 0 || ticket.Branch != "" || ticket.PRURL != "" {
-		return false, nil
+		return nil, nil
 	}
 	repo, err := repos.CodeRepos().Get(ctx, ticket.RepoID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	mine := domain.DesignFiles(ticket.Design, repo.OverlapIgnore...)
 	if len(mine) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	mineAppend := domain.AppendOnlyFiles(ticket.Design)
 	all, err := repos.Tickets().List(ctx, TicketFilter{IsScoped: true, RepoIDs: []int64{ticket.RepoID}})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	var designs []map[string]bool
 	underWay := map[int64]map[string]bool{}
@@ -386,17 +393,19 @@ func heldByOverlap(ctx context.Context, repos Repos, ticket domain.Ticket) (bool
 	hubs := domain.HubFiles(designs)
 	stalled, err := stalledIDs(ctx, repos, all)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	var holders []int64
 	for id, files := range underWay {
 		if stalled[id] {
 			continue
 		}
 		if len(domain.SharedFiles(mine, files, hubs)) > 0 {
-			return true, nil
+			holders = append(holders, id)
 		}
 	}
-	return false, nil
+	slices.Sort(holders)
+	return holders, nil
 }
 
 // stalledIDs marks the tickets that cannot finish for now: blocked, waiting on

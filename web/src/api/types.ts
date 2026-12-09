@@ -253,6 +253,10 @@ export interface TicketSummary {
   open_questions: number;
   /** Tickets this one depends on that are not merged yet; agents cannot claim it until this is empty. */
   waiting_on: number[];
+  /** Why the board will not hand this ticket to a worker right now ("" when nothing holds it). */
+  hold?: string;
+  /** The tickets that hold it back: a build sharing files with them waits until they merge. */
+  held_by?: number[];
   work_model?: string;
   lease: Lease | null;
   created_at: string;

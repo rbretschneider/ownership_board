@@ -76,7 +76,7 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 		if err != nil {
 			return nil, err
 		}
-		held, err := boardHold(ctx, repos, summary.Ticket, slices.Contains(fullRepos, summary.Ticket.RepoID))
+		held, _, err := boardHold(ctx, repos, summary.Ticket, slices.Contains(fullRepos, summary.Ticket.RepoID))
 		if err != nil {
 			return nil, err
 		}
@@ -89,20 +89,21 @@ func managerFlagsOf(ctx context.Context, repos Repos, tickets []TicketSummary, s
 // boardHold says why claim_work would not hand the ticket out right now
 // through no fault of its own: its repo at the autonomous in-flight limit for a
 // ticket in Ready, or a file overlap with a build under way for an unstarted build.
-func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, repoFull bool) (string, error) {
+// For an overlap it also returns the tickets that must merge first, in id order.
+func boardHold(ctx context.Context, repos Repos, ticket domain.Ticket, repoFull bool) (string, []int64, error) {
 	switch ticket.Stage {
 	case domain.StageReady:
 		if repoFull {
-			return "its repo has every autonomous slot in use", nil
+			return "its repo has every autonomous slot in use", nil, nil
 		}
 	case domain.StageBuild:
-		held, err := heldByOverlap(ctx, repos, ticket)
-		if err != nil || !held {
-			return "", err
+		holders, err := overlapHolders(ctx, repos, ticket)
+		if err != nil || len(holders) == 0 {
+			return "", nil, err
 		}
-		return "its build shares files with a build under way", nil
+		return "its build shares files with a build under way", holders, nil
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // queueStartWindow is how recently a host must have started work for its
