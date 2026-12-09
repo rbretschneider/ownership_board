@@ -194,6 +194,14 @@ closes a seam.
 | Cause | Cleanup on the old host ran from a crontab (scratch reaper, weekly image and build-cache prunes). The move carried the containers and their compose files, but not the crontab, and the new host had no cron. The worker janitor also had two gaps: it left in-flight ticket checkouts alone however long they sat idle, and it kept unpushed parked copies forever. |
 | Fix | **Permanent.** Host cleanup is a script driven by systemd timers on the host: a daily scratch reaper, CI job dirs idle for a day removed every 6 hours, and weekly image and build-cache prunes. The worker janitor now drops git-ignored build output from in-flight checkouts nobody wrote to for 6 hours (it runs between claims, so never mid-work). After 2 days, it saves unpushed parked copies (commits, tracked edits and non-ignored untracked files) as verified git bundles, then removes them. Bundles go when their ticket is done. **Lesson:** every component cleans up after itself in code, and a host move must carry its schedulers along with its containers. |
 
+### Green PRs read as "running" forever
+
+| | |
+|---|---|
+| Symptom | The owner asked why CI took 18 hours. CI runs finished in minutes, but green PRs that had passed board Windows verification sat unmerged for 9–18 hours. PRs with unresolved review findings were never sent to repair. |
+| Cause | The repo's CI began skipping most of its jobs on every PR, depending on which paths changed. The forge adapter that turns forge commit statuses into check runs mapped success, failure, error and warning, but not `skipped`. An unmapped status read as in progress, so the PR sweep held every PR as `running`. A human merging by hand during a watch hid the bug until the watch ended. |
+| Fix | `skipped` maps to a completed, skipped check, which the sweep already counts as passed. The next sweep recorded the two PRs merged by hand and sent the two held PRs to repair; workers claimed them within seconds. **Lessons:** a status mapping must fail loudly on a value it does not know, not default to "in progress". A PR that has been "running" far longer than any CI run takes is a sweep alert, not a wait. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
