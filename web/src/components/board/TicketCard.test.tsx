@@ -24,7 +24,7 @@ it("turns expired work yellow and hides its model without a board event", async 
   expect(host.querySelector(".card--idle")).not.toBeNull();
   expect(host.querySelector(".engine-spinner")).toBeNull();
   expect(host.querySelector(".card__model")).toBeNull();
-  expect(host.querySelector(".card__activity")?.textContent).toBe("Queued");
+  expect(host.querySelector(".card__activity")?.textContent).toBe("Waiting for a worker");
  } finally {
   await act(async () => { root.unmount(); });
   vi.useRealTimers();

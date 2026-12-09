@@ -29,6 +29,12 @@ type TicketSummary struct {
 	SplitFrom int64
 	// SplitInto lists the stories this ticket was split into, oldest first.
 	SplitInto []domain.SplitChild
+	// Hold says why claim_work will not hand the ticket out right now through
+	// no fault of its own ("" when nothing holds it), and HeldBy lists the
+	// tickets it waits on for that, so a card never just says "Queued"
+	// (2026-12-09, Ryan: "wtf does queued mean").
+	Hold   string
+	HeldBy []int64
 }
 
 // TicketDetail is a ticket with everything needed to work on it.
