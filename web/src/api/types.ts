@@ -655,7 +655,7 @@ export interface PRCheck {
 }
 
 /** What the merge sweep decided about a PR on its last run. */
-export type PRVerdict = "running" | "no_checks" | "draft" | "checking_mergeable" | "checks_incomplete" | "green_owner" | "merged" | "merge_failed" | "closed" | "repair";
+export type PRVerdict = "running" | "no_checks" | "draft" | "checking_mergeable" | "checks_incomplete" | "green_owner" | "merged" | "merge_failed" | "closed" | "repair" | "infra_rerun" | "infra";
 
 /** One open board pull request and what it is waiting for. */
 export interface PRStatus {
@@ -856,7 +856,7 @@ export interface TeamTicket extends TicketSummary {
 /** A ticket's open pull request as the merge sweep last saw it. */
 export interface TeamPR {
   url: string;
-  /** running, no_checks, draft, checking_mergeable, checks_incomplete, green_owner, merged, merge_failed, closed or repair. */
+  /** running, no_checks, draft, checking_mergeable, checks_incomplete, green_owner, merged, merge_failed, closed, repair, infra_rerun or infra. */
   verdict: string;
   reason: string;
   checks_total: number;

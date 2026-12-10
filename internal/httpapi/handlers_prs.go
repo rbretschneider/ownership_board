@@ -83,7 +83,9 @@ var (
 	prCheckNamePattern = regexp.MustCompile(`^[A-Za-z0-9 _.,:;()/#+&'\[\]-]{1,80}$`)
 	prHeadPattern      = regexp.MustCompile(`^[0-9a-f]{7,12}$`)
 	prVerdicts         = map[string]bool{"running": true, "no_checks": true, "draft": true, "checking_mergeable": true,
-		"checks_incomplete": true, "green_owner": true, "merged": true, "merge_failed": true, "closed": true, "repair": true}
+		"checks_incomplete": true, "green_owner": true, "merged": true, "merge_failed": true, "closed": true, "repair": true,
+		// The CI host failed, not the code (2026-12-10): the sweep re-runs once, then parks the PR.
+		"infra_rerun": true, "infra": true}
 	prReasons       = map[string]bool{"": true, "conflict": true, "changes_requested": true, "checks_failed": true, "unresolved": true}
 	prMergeables    = map[string]bool{"": true, "MERGEABLE": true, "CONFLICTING": true, "UNKNOWN": true}
 	prReviews       = map[string]bool{"": true, "APPROVED": true, "CHANGES_REQUESTED": true, "REVIEW_REQUIRED": true}

@@ -56,6 +56,16 @@ func TestPRStatusIsSanitized(t *testing.T) {
 	}
 }
 
+func TestPRStatusKeepsInfraVerdicts(t *testing.T) {
+	path := writePRStatus(t, `{"at":1793910000,"prs":[
+	 {"ticket":41,"url":"http://192.0.2.10:3000/team/app/pulls/5","verdict":"infra_rerun","reason":""},
+	 {"ticket":42,"url":"http://192.0.2.10:3000/team/app/pulls/6","verdict":"infra","reason":""}]}`)
+	got := readPRStatus(path)
+	if len(got.PRs) != 2 || got.PRs[0].Verdict != "infra_rerun" || got.PRs[1].Verdict != "infra" {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestPRStatusMissingOrMalformedIsEmpty(t *testing.T) {
 	for _, path := range []string{"", filepath.Join(t.TempDir(), "absent.json"),
 		writePRStatus(t, `{"at":0,"prs":[]}`), writePRStatus(t, `not json`), writePRStatus(t, `{"at":1793910000,"prs":[]} {"x":1}`)} {

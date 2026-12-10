@@ -28,6 +28,8 @@ describe("PR pill", () => {
     expect(prPill({ ...base, verdict: "repair", reason: "checks_failed" }, null, NOW).label).toBe("CI failed · back to build");
     expect(prPill({ ...base, verdict: "repair", reason: "conflict" }, null, NOW).label).toBe("Conflict · back to build");
     expect(prPill({ ...base, verdict: "repair", reason: "unresolved", unresolved: true }, null, NOW).title).toContain("never merged automatically");
+    expect(prPill({ ...base, verdict: "infra_rerun" }, null, NOW)).toMatchObject({ label: "CI host failed · re-running", tone: "running" });
+    expect(prPill({ ...base, verdict: "infra" }, null, NOW).title).toContain("nothing goes back to build");
     expect(prPill({ ...base, verdict: "no_checks", checks: [] }, null, NOW).label).toBe("Waiting for CI");
     const cancelled = { ...base, verdict: "checks_incomplete" as const, checks: [{ ...base.checks[0]!, status: "COMPLETED", conclusion: "CANCELLED" }] };
     expect(prPill(cancelled, null, NOW)).toMatchObject({ label: "CI cancelled · stuck", tone: "failed" });
