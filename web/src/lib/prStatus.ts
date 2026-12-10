@@ -73,12 +73,16 @@ export function prPill(status: PRStatus, observedAt: string | null, now: number)
     case "merge_failed": label = "Green · merge failed"; tone = "failed"; break;
     case "closed": label = "PR closed"; tone = "failed"; break;
     case "repair": label = status.reason ? REPAIR_LABELS[status.reason] : "Back to build"; tone = "failed"; break;
+    case "infra_rerun": label = "CI host failed · re-running"; tone = "running"; break;
+    case "infra": label = "CI host failed · parked"; tone = "failed"; break;
   }
   const number = status.url.match(/\/pull\/(\d+)$/)?.[1];
   const lines = [`PR #${number ?? "?"}${status.head ? ` · commit ${status.head.slice(0, 8)}` : ""}`];
   if (total) lines.push("Checks: " + status.checks.map((c) => `${c.name} ${checkWord(c)}`).join(", "));
   if (status.manual_check) lines.push("Needs your hands-on check (listed in the PR): no agent can produce that evidence. Try it, then merge or comment.");
   if (status.unresolved) lines.push("Published with unresolved problems: never merged automatically; it returns to build for repair.");
+  if (status.verdict === "infra_rerun") lines.push("Every failed check failed on the CI host (runner, disk, cache or download), not the code: the sweep re-ran it instead of sending the PR back to build.");
+  if (status.verdict === "infra") lines.push("The re-run failed on the CI host again. The PR waits for the host to be fixed; nothing goes back to build until a check fails for a code reason.");
   if (status.gl_waived) lines.push("windows-msvc's GL runner check is waived (temporary).");
   if (status.verdict === "running" && status.may_merge && status.acts && !status.unresolved) lines.push("Merges automatically when every check passes.");
   if (!status.acts) lines.push("Not an autopilot ticket and the repo has no merge grant: the sweep only reports on it.");
