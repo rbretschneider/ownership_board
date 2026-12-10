@@ -202,6 +202,14 @@ closes a seam.
 | Cause | The repo's CI began skipping most of its jobs on every PR, depending on which paths changed. The forge adapter that turns forge commit statuses into check runs mapped success, failure, error and warning, but not `skipped`. An unmapped status read as in progress, so the PR sweep held every PR as `running`. A human merging by hand during a watch hid the bug until the watch ended. |
 | Fix | `skipped` maps to a completed, skipped check, which the sweep already counts as passed. The next sweep recorded the two PRs merged by hand and sent the two held PRs to repair; workers claimed them within seconds. **Lessons:** a status mapping must fail loudly on a value it does not know, not default to "in progress". A PR that has been "running" far longer than any CI run takes is a sweep alert, not a wait. |
 
+### Repair rounds against broken CI runners
+
+| | |
+|---|---|
+| Symptom | For a day, every makercad PR went red on Linux and was sent back for repair over and over (#318 19 builds, #421 16, #420 10). Workers reported "log unreachable" or "unrelated failure" and pushed again, or changed nothing. `main` went red too. |
+| Cause | Infrastructure, not code. First, the CI runner ran as PID 1 and never reaped orphaned processes. Each runner hit its process limit, so every job died at checkout. Next, with the host disk nearly full, a dependency install left half-removed libraries in the shared build cache on all four runners, so the sanitizer builds could not configure. Workers could not read the CI job logs, so they could not tell an infrastructure failure from their own. The sweep counted every red check as the PR's fault. |
+| Fix | Runners got an init process (`init: true`). The broken cache roots were set aside so they reinstall from the binary cache. The compile cache was capped lower to free disk. **Lessons:** a red check whose log shows the job never reached the build (checkout aborted, configure failed in a dependency cache) is infrastructure. It should page the host owner, not send the PR to repair. Workers need read access to CI job logs, or every infrastructure failure turns into a blind repair round. Every long-running container that spawns children needs an init. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
