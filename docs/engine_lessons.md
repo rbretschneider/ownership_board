@@ -234,6 +234,14 @@ closes a seam.
 | Cause | The Windows host's build agent and CI runners start from logon-only scheduled tasks. They started while the board and the forge were still booting, failed to connect, exited, and nothing started them again. Separately, the forge restarted while a PR run was settling a job the outage had killed, so the jobs depending on it stayed "blocked" instead of resolving to skipped. |
 | Fix | Each task now has a second trigger every 5 minutes, with "ignore new instance" set, so a stopped agent or runner restarts within 5 minutes and a running one is left alone. The wedged run was cancelled and re-run. **Lesson:** a service that must reach another machine cannot rely on one start attempt at boot. Give it a retry or a periodic start. After any outage, check runs left in a non-final state, not only the hosts. |
 
+### A whole-run re-run that never finishes
+
+| | |
+|---|---|
+| Symptom | A PR whose real jobs had all passed, the aggregate gate included, sat for 4.5 h without merging or going to repair. The queue-stall alert fired even though runners were idle. |
+| Cause | The run had been cancelled and re-run as a whole, to clear jobs an outage killed. A whole-run re-run resets every job, including one gated to manual dispatch that had been skipped. Forgejo left that job "waiting" for a runner that never comes, instead of evaluating its condition again. The run never reaches a final state, so the merge sweep keeps reporting it as running. |
+| Fix | Cancelling the run again settles it: the passed jobs keep their status and the stuck job becomes "cancelled". The sweep's re-run should re-run only the failed jobs, through the forge's per-job re-run endpoint, not the whole run. **Lesson:** a recovery action must leave the system in a state its own loop can finish. After any re-run, check that the run can reach a final state, not just that it started. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
