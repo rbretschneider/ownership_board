@@ -226,6 +226,14 @@ closes a seam.
 | Cause | CI runs for default-branch commits that newer merges had already replaced kept running, twice in one night. Each held half the Linux runners. Cancelling them was a manager task, and the manager only wakes on incidents. |
 | Fix | The merge sweep now cancels open push runs on the default branch whose commit is no longer the head, once per pass, and only when a run for the head exists. **Lesson:** queue hygiene that must happen on every merge belongs in a deterministic loop, not in a model that wakes on incidents. |
 
+### A power cut that stranded the Windows build host
+
+| | |
+|---|---|
+| Symptom | After a power cut, every server came back, but the release ticket's Windows build stayed queued with no host taking it. The Windows CI lanes stopped picking up jobs, and a PR run sat "blocked" for good. |
+| Cause | The Windows host's build agent and CI runners start from logon-only scheduled tasks. They started while the board and the forge were still booting, failed to connect, exited, and nothing started them again. Separately, the forge restarted while a PR run was settling a job the outage had killed, so the jobs depending on it stayed "blocked" instead of resolving to skipped. |
+| Fix | Each task now has a second trigger every 5 minutes, with "ignore new instance" set, so a stopped agent or runner restarts within 5 minutes and a running one is left alone. The wedged run was cancelled and re-run. **Lesson:** a service that must reach another machine cannot rely on one start attempt at boot. Give it a retry or a periodic start. After any outage, check runs left in a non-final state, not only the hosts. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
