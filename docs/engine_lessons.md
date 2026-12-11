@@ -210,6 +210,22 @@ closes a seam.
 | Cause | Infrastructure, not code. First, the CI runner ran as PID 1 and never reaped orphaned processes. Each runner hit its process limit, so every job died at checkout. Next, with the host disk nearly full, a dependency install left half-removed libraries in the shared build cache on all four runners, so the sanitizer builds could not configure. Workers could not read the CI job logs, so they could not tell an infrastructure failure from their own. The sweep counted every red check as the PR's fault. |
 | Fix | Runners got an init process (`init: true`). The broken cache roots were set aside so they reinstall from the binary cache. The compile cache was capped lower to free disk. **Lessons:** a red check whose log shows the job never reached the build (checkout aborted, configure failed in a dependency cache) is infrastructure. It should page the host owner, not send the PR to repair. Workers need read access to CI job logs, or every infrastructure failure turns into a blind repair round. Every long-running container that spawns children needs an init. |
 
+### A host warning read as the cause of a failure
+
+| | |
+|---|---|
+| Symptom | The merge sweep had just learned to re-run CI failures caused by the host instead of sending the PR to repair. Its first live check found that a default-branch run with real test failures (a solver timing budget, missing UI captures) would have been re-run and parked. |
+| Cause | The classifier treated a known host message as a host failure wherever it appeared in a job log. That message comes from an artifact-upload step marked continue-on-error, so it is printed in jobs that also failed for real. |
+| Fix | Dropped that message as a signature. Any test or build failure in the log (failed test cases, compiler or linker errors, required outputs never generated) now rules out "infrastructure". **Lesson:** classify a failure by what actually stopped the job, never by a warning that also appears. Only call a failure infrastructure when no code-failure marker is present. Check every new classifier against real recent failures before trusting it. |
+
+### Superseded default-branch runs holding the runners
+
+| | |
+|---|---|
+| Symptom | PR CI queued for an hour or more while the runners were "busy", and the queue-stall alert fired. |
+| Cause | CI runs for default-branch commits that newer merges had already replaced kept running, twice in one night. Each held half the Linux runners. Cancelling them was a manager task, and the manager only wakes on incidents. |
+| Fix | The merge sweep now cancels open push runs on the default branch whose commit is no longer the head, once per pass, and only when a run for the head exists. **Lesson:** queue hygiene that must happen on every merge belongs in a deterministic loop, not in a model that wakes on incidents. |
+
 ## Principles these taught
 
 1. **One source of truth per fact.** A verdict, a waiver or an answer kept in two
