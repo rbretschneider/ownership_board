@@ -174,16 +174,31 @@ it("adds capability chips with Enter, rejects invalid or duplicate tokens, and r
   await type(field, "gcc");
   await pressKey(field, "Enter");
   expect(document.querySelectorAll('[aria-label="Remove gcc"]')).toHaveLength(1);
-  await type(field, "cmake");
-  await pressKey(field, "Enter");
-  expect(document.querySelector('[aria-label="Remove cmake"]')).not.toBeNull();
-  expect(document.querySelector<HTMLInputElement>(field)!.value).toBe("");
-  await pressKey(field, "Backspace");
-  expect(document.querySelector('[aria-label="Remove cmake"]')).toBeNull();
   await type(field, "ninja");
   await pressKey(field, "Enter");
+  expect(document.querySelector('[aria-label="Remove ninja"]')).not.toBeNull();
+  expect(document.querySelector<HTMLInputElement>(field)!.value).toBe("");
+  // Backspace removes the last chip on screen; chips are alphabetical, so that is ninja.
+  await pressKey(field, "Backspace");
+  expect(document.querySelector('[aria-label="Remove ninja"]')).toBeNull();
+  // A chip added later still lands in alphabetical position, not at the end.
+  await type(field, "cmake");
+  await pressKey(field, "Enter");
+  expect(chipNames()).toEqual(["cmake", "gcc"]);
   await click("Save");
-  expect(editBuildHost).toHaveBeenCalledWith(1, { capabilities: ["gcc", "ninja"] });
+  expect(editBuildHost).toHaveBeenCalledWith(1, { capabilities: ["cmake", "gcc"] });
+  await v.unmount();
+});
+function chipNames() {
+  return [...document.querySelectorAll(".chip-input__chip")].map((chip) => chip.textContent);
+}
+it("shows capability badges alphabetically whatever order the host reports them in", async () => {
+  const v = await mount({});
+  await v.rerender({ ...host, capabilities: ["python", "gl", "dotnet", "audio", "desktop"] });
+  const badges = [...v.el.querySelectorAll('[aria-label="Capabilities"] .badge')].map((badge) => badge.textContent);
+  expect(badges).toEqual(["audio", "desktop", "dotnet", "gl", "python"]);
+  await click("Edit");
+  expect(chipNames()).toEqual(["audio", "desktop", "dotnet", "gl", "python"]);
   await v.unmount();
 });
 async function openMenu() {

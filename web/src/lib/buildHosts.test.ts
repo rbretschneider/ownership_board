@@ -8,7 +8,14 @@ import {
   installCommands,
   powershellLiteral,
   shellLiteral,
+  sortCapabilities,
 } from "./buildHosts";
+it("sorts capability tags alphabetically without changing the input", () => {
+  const reported = ["python", "gl", "audio", "dotnet", "desktop"];
+  expect(sortCapabilities(reported)).toEqual(["audio", "desktop", "dotnet", "gl", "python"]);
+  expect(reported).toEqual(["python", "gl", "audio", "dotnet", "desktop"]);
+  expect(sortCapabilities(["gl", "dotnet"])).toEqual(sortCapabilities(["dotnet", "gl"]));
+});
 it("quotes shell literals without evaluating host configuration", () => {
   expect(shellLiteral("a'b$()`")).toBe("'a'\"'\"'b$()`'");
   expect(powershellLiteral("a'b$()")).toBe("'a''b$()'");
