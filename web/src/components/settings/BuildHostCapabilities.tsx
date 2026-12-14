@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { sortCapabilities } from "../../lib/buildHosts";
 
 const CAPABILITY_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 const MAX_CAPABILITIES = 32;
@@ -16,7 +17,9 @@ export interface BuildHostCapabilitiesProps {
  * comma) to add it, Backspace on an empty field removes the last chip, and a
  * valid token left in the field is added when focus leaves it.
  */
-export function BuildHostCapabilities({ values, onChange, disabled = false }: BuildHostCapabilitiesProps) {
+export function BuildHostCapabilities({ values: unsorted, onChange, disabled = false }: BuildHostCapabilitiesProps) {
+  // Chips always show (and are edited) in alphabetical order, matching the badges.
+  const values = sortCapabilities(unsorted);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const labelId = useId(),
@@ -27,7 +30,7 @@ export function BuildHostCapabilities({ values, onChange, disabled = false }: Bu
 
   const commit = () => {
     if (isValid) {
-      onChange([...values, token]);
+      onChange(sortCapabilities([...values, token]));
       setDraft("");
     }
   };

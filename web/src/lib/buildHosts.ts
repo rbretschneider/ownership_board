@@ -3,6 +3,14 @@ import { relativeTime } from "./relativeTime";
 export const OS_LABELS: Record<BuildHostOS, string> = { windows: "Windows", linux: "Linux", macos: "macOS" };
 export const shellLiteral = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
 export const powershellLiteral = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+
+/**
+ * Capability tags in display order: alphabetical, so two hosts with the same
+ * tags always look the same, whatever order the tags were added in.
+ */
+export function sortCapabilities(values: readonly string[]): string[] {
+  return [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
 export function installCommands(base: string, code: string): { label: string; command: string }[] {
   if (!base) return [];
   const url = base.replace(/\/+$/, "");

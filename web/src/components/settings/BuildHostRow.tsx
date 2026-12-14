@@ -2,7 +2,7 @@ import { Ban, Info, Pencil, Server } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApi } from "../../api/ApiContext";
 import type { BuildHost } from "../../api/types";
-import { describeHostSummary, describePresence, OS_LABELS } from "../../lib/buildHosts";
+import { describeHostSummary, describePresence, OS_LABELS, sortCapabilities } from "../../lib/buildHosts";
 import { relativeTime } from "../../lib/relativeTime";
 import { RowMenu, type RowMenuItem } from "../common/RowMenu";
 import { BuildHostCapabilities } from "./BuildHostCapabilities";
@@ -80,7 +80,7 @@ function CapabilityBadges({ values }: { values: string[] }) {
   }
   return (
     <ul className="build-host__capabilities" aria-label="Capabilities">
-      {values.map((value) => (
+      {sortCapabilities(values).map((value) => (
         <li key={value} className="badge">
           {value}
         </li>
