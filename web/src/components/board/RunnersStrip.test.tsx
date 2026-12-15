@@ -101,6 +101,18 @@ describe("card pill follows the build host", () => {
   const orphaned = { ...snapshot, slots: [{ ...snapshot.slots[0]!, orphan: true }], queue: [] };
   expect(pill(ticket, orphaned)?.querySelector(".card__activity-label")?.textContent).toBe("Old run stopping");
  });
+ it("finds the run on any registered host, not only the first Windows one", () => {
+  const { slots, queue, ...common } = snapshot;
+  const first = { ...common, slots: [], queue: [], id: 1, os: "windows" as const, online: true };
+  const second = { ...first, id: 2, host: "builder-2", slots: [{ ...slots[0]!, phase: "building" as const, detail: "" }] };
+  const label = (hosts: NonNullable<RunnersSnapshot["hosts"]>) =>
+   pill(ticket, { ...common, slots: [], queue: [], hosts })?.querySelector(".card__activity-label")?.textContent;
+  expect(label([first, second])).toBe("Building");
+  // A run on one host beats a place in another host's line.
+  expect(label([{ ...first, queue: [{ ...queue[0]!, ticket_id: ticket.id }] }, second])).toBe("Building");
+  // A host that stopped reporting says nothing, so the worker's signal stays.
+  expect(label([first, { ...second, observed_at: "2026-11-04T20:00:00Z" }])).toBe("Queued");
+ });
  it("keeps the worker's signal when the host has not reported", () => {
   expect(pill(ticket, { ...snapshot, observed_at: null })?.querySelector(".card__activity-label")?.textContent).toBe("Queued");
  });

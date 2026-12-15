@@ -59,16 +59,21 @@ export type TicketRun =
   | { kind: "orphan"; slot: RunnerSlot };
 
 /**
- * A ticket's live run. A current run wins over a queued one, and either wins
- * over an orphan (an old commit still occupying a slot), so the card shows
- * what the ticket is actually waiting on.
+ * A ticket's live run on any build host that is reporting. A current run wins
+ * over a queued one, and either wins over an orphan (an old commit still
+ * occupying a slot), so the card shows what the ticket is actually waiting on.
  */
 export function ticketRun(snapshot: RunnersSnapshot, ticketId: number, now: number): TicketRun | undefined {
-  if (hostState(snapshot, now) === "unknown" || hostState(snapshot, now) === "offline") return undefined;
-  const running = snapshot.slots.find((s) => s.ticket_id === ticketId && !s.orphan);
+  // The top level repeats one Windows host; `hosts` lists every registered one.
+  const reporting = (snapshot.hosts ?? [snapshot]).filter((host) => {
+    const state = hostState(host, now);
+    return state !== "unknown" && state !== "offline";
+  });
+  const slots = reporting.flatMap((host) => host.slots).filter((s) => s.ticket_id === ticketId);
+  const running = slots.find((s) => !s.orphan);
   if (running) return { kind: "running", slot: running };
-  const queued = snapshot.queue.find((q) => q.ticket_id === ticketId);
+  const queued = reporting.flatMap((host) => host.queue).find((q) => q.ticket_id === ticketId);
   if (queued) return { kind: "queued", entry: queued };
-  const orphan = snapshot.slots.find((s) => s.ticket_id === ticketId && s.orphan);
+  const orphan = slots[0];
   return orphan ? { kind: "orphan", slot: orphan } : undefined;
 }
