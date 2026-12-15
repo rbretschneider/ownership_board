@@ -111,7 +111,9 @@ describe("card pill follows the build host", () => {
   // A run on one host beats a place in another host's line.
   expect(label([{ ...first, queue: [{ ...queue[0]!, ticket_id: ticket.id }] }, second])).toBe("Building");
   // A host that stopped reporting says nothing, so the worker's signal stays.
-  expect(label([first, { ...second, observed_at: "2026-11-04T20:00:00Z" }])).toBe("Queued");
+  expect(label([first, { ...second, online: false }])).toBe("Queued");
+  // Registered hosts report about once a minute; a minute-old report is still live.
+  expect(label([first, { ...second, observed_at: "2026-11-04T20:28:58Z" }])).toBe("Building");
  });
  it("keeps the worker's signal when the host has not reported", () => {
   expect(pill(ticket, { ...snapshot, observed_at: null })?.querySelector(".card__activity-label")?.textContent).toBe("Queued");
