@@ -44,8 +44,10 @@ API = '/api/v1/build-host'
 GIB = 1024 ** 3
 BUNDLE_LIMIT = 100 * 1024 ** 2
 OS = {'Windows': 'windows', 'Darwin': 'macos', 'Linux': 'linux'}.get(platform.system(), '')
-# A cold Qt/OCCT dependency build must fit; matches the legacy dispatcher bound.
-COMMAND_TIMEOUT = 3 * 3600
+# A full verification must fit even while the host runs other builds: a healthy
+# two-configuration desktop run has passed 3 hours. Verification scripts
+# limit their own tests; this is the last resort.
+COMMAND_TIMEOUT = 6 * 3600
 # A desktop test that stops writing output is hung and would hold the desktop.
 DESKTOP_SILENCE_LIMIT = 20 * 60
 # One persistent checkout per repository per parallel assignment (max_parallel <= 8).

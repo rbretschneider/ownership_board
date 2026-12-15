@@ -62,6 +62,14 @@ closes a seam.
 | Cause | A secondary build stage kept its dependency cache in a per-slot folder. A run on any other slot rebuilt large dependencies from source. |
 | Fix | **Permanent** for that repository: the cache is shared across slots and survives a timeout, and the stage moved to CI. The rule that matters: **a timeout is never retried without a change**. Warm the cache or fix the stage instead. |
 
+### Healthy runs killed by time limits meant for hung ones
+
+| | |
+|---|---|
+| Symptom | On one day, two tickets' Windows runs were stopped at 3 hours and started again from nothing, one of them during its last tests. The default branch's Windows CI was killed the same way, also at 3 hours. |
+| Cause | Two separate limits with the same value: the build agent's command limit, and the forge's default cap on a CI job. A full run normally takes 1.5 to 2 hours, but a busy or slower host pushed healthy runs past 3. Nothing in the report separated "slow but progressing" from "hung". |
+| Fix | Both limits were raised (agent 6 h, forge 7 h). The cost: a hung script can now hold a slot for up to 6 hours, so scripts must limit their own tests. **Lessons:** a total time limit is the last resort, so set it well above the slowest healthy run and catch hangs with per-test limits. When a log simply stops at a round number of hours, look for a limit before blaming the code. |
+
 ### A timing gate measured under load
 
 | | |
