@@ -65,10 +65,11 @@ export type TicketRun =
  */
 export function ticketRun(snapshot: RunnersSnapshot, ticketId: number, now: number): TicketRun | undefined {
   // The top level repeats one Windows host; `hosts` lists every registered one.
-  const reporting = (snapshot.hosts ?? [snapshot]).filter((host) => {
-    const state = hostState(host, now);
-    return state !== "unknown" && state !== "offline";
-  });
+  // Registered hosts report about once a minute, so the board decides who is online;
+  // the short staleness limit only fits the single-host file, written every few seconds.
+  const state = hostState(snapshot, now);
+  const reporting = snapshot.hosts?.filter((host) => host.online)
+    ?? (state === "unknown" || state === "offline" ? [] : [snapshot]);
   const slots = reporting.flatMap((host) => host.slots).filter((s) => s.ticket_id === ticketId);
   const running = slots.find((s) => !s.orphan);
   if (running) return { kind: "running", slot: running };
