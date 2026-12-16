@@ -464,6 +464,41 @@ func TestAgentsRemoveOnlyDependenciesTheyAdded(t *testing.T) {
 	}
 }
 
+func TestTheDelegateUntanglesDependenciesOtherAgentsAdded(t *testing.T) {
+	f := newFixture(t)
+	api := f.repo("acme/api")
+	b := f.ticket("b", api.ID)
+	addedByWorker := func(dependant int64) {
+		t.Helper()
+		err := f.store.Write(f.ctx, func(repos app.Repos) error {
+			return repos.Relations().Insert(f.ctx, domain.Relation{FromID: dependant, ToID: b, Kind: domain.RelationDependsOn, AddedBy: other, AddedAt: f.clock.Now()})
+		})
+		if err != nil {
+			t.Fatalf("worker links #%d: %v", dependant, err)
+		}
+	}
+	autonomous := f.mustCreateAutonomous(api.ID)
+	ordinary := f.ticket("ordinary", api.ID)
+	addedByWorker(autonomous)
+	addedByWorker(ordinary)
+
+	// A plain agent still removes only what it added.
+	_, err := f.board.UnlinkTickets(f.ctx, agent, autonomous, dependsOn, b)
+	requireErrorKind(t, err, domain.KindForbidden)
+	// An ordinary ticket's chain stays with its people.
+	_, err = f.board.UnlinkTickets(f.ctx, delegate, ordinary, dependsOn, b)
+	requireErrorKind(t, err, domain.KindForbidden)
+	_, err = f.board.UnlinkTickets(f.ctx, delegate, b, dependsOn, ordinary)
+	requireErrorKind(t, err, domain.KindForbidden)
+
+	if _, err := f.board.UnlinkTickets(f.ctx, delegate, autonomous, dependsOn, b); err != nil {
+		t.Fatalf("delegate removes a worker's link: %v", err)
+	}
+	if len(f.detail(autonomous).Related) != 0 {
+		t.Fatalf("relations left: %+v", f.detail(autonomous).Related)
+	}
+}
+
 func TestRepoChangesCannotSplitDependencies(t *testing.T) {
 	f := newFixture(t)
 	api := f.repo("acme/api")

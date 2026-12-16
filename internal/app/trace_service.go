@@ -138,7 +138,7 @@ func (s *BoardService) LinkTickets(ctx context.Context, actor domain.Actor, id i
 }
 
 // UnlinkTickets removes a relation in either direction. A person may remove
-// any link; an agent only a depends_on link it added (see mayUnlink). The
+// any link; an agent only a depends_on link, under the rules of mayUnlink. The
 // check is made against the stored relation, not a lease, so the agent that
 // filed a ticket can take back its own dependency without claiming it.
 func (s *BoardService) UnlinkTickets(ctx context.Context, actor domain.Actor, id int64, kind string, otherID int64) (TicketDetail, error) {
@@ -160,7 +160,7 @@ func (s *BoardService) UnlinkTickets(ctx context.Context, actor domain.Actor, id
 		if err != nil {
 			return err
 		}
-		if err := mayUnlink(actor, relation); err != nil {
+		if err := mayUnlink(ctx, repos, actor, relation); err != nil {
 			return err
 		}
 		if err := repos.Relations().Delete(ctx, relation); err != nil {

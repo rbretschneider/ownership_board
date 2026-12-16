@@ -299,15 +299,26 @@ func isCreator(ctx context.Context, repos Repos, ticket domain.Ticket, actor dom
 }
 
 // mayUnlink lets a person remove any link, and an agent only a depends_on
-// link its own token added, from either end and with no lease needed.
-func mayUnlink(actor domain.Actor, relation domain.Relation) error {
+// link its own token added, from either end and with no lease needed. The
+// owner's delegate may also remove a depends_on link another agent added when
+// the waiting ticket is autonomous, so it can untangle a chain a worker filed.
+// A link a person added stays the person's to remove.
+func mayUnlink(ctx context.Context, repos Repos, actor domain.Actor, relation domain.Relation) error {
 	if actor.IsHuman() {
 		return nil
 	}
-	isOwnDependency := relation.Kind == domain.RelationDependsOn &&
-		relation.AddedBy.Kind == domain.ActorAgent && relation.AddedBy.ID == actor.ID
-	if actor.IsAgent() && isOwnDependency {
+	isAgentDependency := relation.Kind == domain.RelationDependsOn && relation.AddedBy.Kind == domain.ActorAgent
+	if actor.IsAgent() && isAgentDependency && relation.AddedBy.ID == actor.ID {
 		return nil
+	}
+	if actor.SpeaksForTheOwner() && isAgentDependency {
+		dependant, err := repos.Tickets().Get(ctx, relation.FromID)
+		if err != nil {
+			return err
+		}
+		if dependant.IsAutonomous {
+			return nil
+		}
 	}
 	return domain.Forbiddenf("only a person, or the agent that added it, can remove this link")
 }
