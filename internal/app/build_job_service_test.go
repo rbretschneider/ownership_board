@@ -492,7 +492,7 @@ func TestBuildJobsActiveHeartbeatAndRevocation(t *testing.T) {
 	}
 }
 
-func TestBuildJobsCorruptReferencedPayloadPreventsRecovery(t *testing.T) {
+func TestBuildJobsCorruptReferencedPayloadIsReported(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		t.Run(fmt.Sprint(missing), func(t *testing.T) {
 			f, _, m, _ := jobFixture(t)
@@ -512,8 +512,11 @@ func TestBuildJobsCorruptReferencedPayloadPreventsRecovery(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if e = s.RecoverStorage(f.ctx); e == nil {
-				t.Fatal("accepted unusable payload")
+			if e = s.RecoverStorage(f.ctx); e != nil {
+				t.Fatalf("one unusable payload keeps the board down: %v", e)
+			}
+			if e = s.VerifyBundles(f.ctx); e == nil || !strings.Contains(e.Error(), j.ID) {
+				t.Fatalf("unusable payload not reported: %v", e)
 			}
 		})
 	}
