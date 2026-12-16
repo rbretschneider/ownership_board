@@ -20,6 +20,10 @@ const (
 	// DecisionFromChat is the owner agreeing a spec in a chat with a delegate
 	// agent, which filed it as an autonomous ticket.
 	DecisionFromChat DecisionSource = "chat"
+	// DecisionFromDelegate is a ruling by the owner's delegate agent. It binds
+	// on when and how something is proven (Ryan, 2026-12-16): it never drops a
+	// check, changes what the product does or loosens security.
+	DecisionFromDelegate DecisionSource = "delegate"
 )
 
 // DecisionWeight says how much a decision binds later work.
@@ -27,8 +31,8 @@ type DecisionWeight string
 
 // The decision weights.
 const (
-	// WeightBinding is the owner's own explicit choice. Agents must follow it
-	// and may not replace it.
+	// WeightBinding is the owner's own explicit choice, or the owner's delegate
+	// ruling on process. Agents must follow it and may not replace it.
 	WeightBinding DecisionWeight = "binding"
 	// WeightDelegated is the owner letting the agent decide ("your call", or
 	// accepting every recommendation at once). It is context, not a ruling.
@@ -88,7 +92,10 @@ func NewDecision(draft DecisionDraft, ticketID int64, actor Actor, now time.Time
 		return Decision{}, err
 	}
 	source, weight := DecisionFromHuman, WeightBinding
-	if !actor.IsHuman() {
+	switch {
+	case actor.SpeaksForTheOwner():
+		source = DecisionFromDelegate
+	case !actor.IsHuman():
 		source, weight = DecisionFromAgent, WeightAgent
 	}
 	return Decision{
@@ -163,10 +170,14 @@ func (d Decision) IsActive() bool {
 }
 
 // CanBeSupersededBy reports whether actor may replace this decision. Only a
-// person may replace a binding decision; an agent that disagrees must ask.
+// person may replace a binding decision; an agent that disagrees must ask. The
+// owner's delegate may also replace a delegate's ruling, never the owner's.
 func (d Decision) CanBeSupersededBy(actor Actor) error {
 	if !d.IsActive() {
 		return Conflictf("decision %d has already been replaced or removed", d.ID)
+	}
+	if d.Source == DecisionFromDelegate && actor.SpeaksForTheOwner() {
+		return nil
 	}
 	if d.Weight == WeightBinding && !actor.IsHuman() {
 		return Forbiddenf("decision %d is the owner's; ask a question instead of replacing it", d.ID)

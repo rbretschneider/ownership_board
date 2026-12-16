@@ -406,7 +406,7 @@ export interface WorkLinkInput {
 }
 
 /** Where a decision came from. */
-export type DecisionSource = "answer" | "agent" | "human" | "approval" | "chat";
+export type DecisionSource = "answer" | "agent" | "human" | "approval" | "chat" | "delegate";
 
 /**
  * How much a decision binds: a person chose explicitly (binding), a person let
