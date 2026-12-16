@@ -47,6 +47,9 @@ type Ticket struct {
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
 	LaneChangedAt            time.Time
+	// ArchivedAt is when a person took the deployed ticket off the board; zero
+	// when nobody did.
+	ArchivedAt time.Time
 }
 
 // TicketDraft is the input for a new ticket. Every ticket starts in Todo,
@@ -254,6 +257,7 @@ func (t *Ticket) setStage(stage Stage, rank float64, now time.Time) bool {
 	t.UpdatedAt = now
 	if isLaneChange {
 		t.LaneChangedAt = now
+		t.ArchivedAt = time.Time{}
 	}
 	return isLaneChange
 }

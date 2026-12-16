@@ -46,7 +46,7 @@ func (s *BoardService) Board(ctx context.Context, scope RepoScope) (Board, error
 	var board Board
 	err := s.store.Read(ctx, func(repos Repos) error {
 		var err error
-		board, err = loadBoard(ctx, repos, scope.filter())
+		board, err = loadBoard(ctx, repos, scope.filter(), s.clock.Now())
 		return err
 	})
 	return board, err
@@ -624,7 +624,10 @@ func requireRepo(ctx context.Context, repos Repos, repoID int64) error {
 	return err
 }
 
-func loadBoard(ctx context.Context, repos Repos, filter TicketFilter) (Board, error) {
+// Archived tickets, and those deployed longer than domain.ArchiveAfter, are not
+// on the board.
+func loadBoard(ctx context.Context, repos Repos, filter TicketFilter, now time.Time) (Board, error) {
+	filter.ExcludeArchived, filter.DeployedCutoff = true, now.Add(-domain.ArchiveAfter)
 	codeRepos, err := repos.CodeRepos().List(ctx)
 	if err != nil {
 		return Board{}, err

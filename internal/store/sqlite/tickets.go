@@ -17,7 +17,7 @@ type ticketRepo struct {
 
 const ticketColumns = `id, repo_id, kind, title, body, spec, design, lane, stage, rank, pr_url, branch, blocked_reason,
 	spec_revision, design_revision, approved_spec_revision, approved_design_revision,
-	lease_holder, lease_expires_at, created_by, created_at, updated_at, lane_changed_at, is_autonomous, work_model, is_health_check, health_check_merge_sequence, account`
+	lease_holder, lease_expires_at, created_by, created_at, updated_at, lane_changed_at, is_autonomous, work_model, is_health_check, health_check_merge_sequence, account, archived_at`
 
 func (r ticketRepo) Get(ctx context.Context, id int64) (domain.Ticket, error) {
 	row := r.q.QueryRowContext(ctx, `SELECT `+ticketColumns+` FROM tickets WHERE id = ?`, id)
@@ -47,8 +47,8 @@ func (r ticketRepo) Insert(ctx context.Context, ticket *domain.Ticket) error {
 	result, err := r.q.ExecContext(ctx,
 		`INSERT INTO tickets (repo_id, kind, title, body, spec, design, lane, stage, rank, pr_url, branch, blocked_reason,
 			spec_revision, design_revision, approved_spec_revision, approved_design_revision,
-			lease_holder, lease_expires_at, created_by, created_at, updated_at, lane_changed_at, is_autonomous, work_model, is_health_check, health_check_merge_sequence, account)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			lease_holder, lease_expires_at, created_by, created_at, updated_at, lane_changed_at, is_autonomous, work_model, is_health_check, health_check_merge_sequence, account, archived_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ticketValues(*ticket)...)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert ticket: %w", err)
@@ -63,7 +63,7 @@ func (r ticketRepo) Update(ctx context.Context, ticket domain.Ticket) error {
 		`UPDATE tickets SET repo_id = ?, kind = ?, title = ?, body = ?, spec = ?, design = ?, lane = ?, stage = ?, rank = ?,
 			pr_url = ?, branch = ?, blocked_reason = ?, spec_revision = ?, design_revision = ?,
 			approved_spec_revision = ?, approved_design_revision = ?, lease_holder = ?, lease_expires_at = ?, created_by = ?,
-			created_at = ?, updated_at = ?, lane_changed_at = ?, is_autonomous = ?, work_model = ?, is_health_check = ?, health_check_merge_sequence = ?, account = ?
+			created_at = ?, updated_at = ?, lane_changed_at = ?, is_autonomous = ?, work_model = ?, is_health_check = ?, health_check_merge_sequence = ?, account = ?, archived_at = ?
 		 WHERE id = ?`, args...)
 	if err != nil {
 		return fmt.Errorf("sqlite: update ticket %d: %w", ticket.ID, err)
@@ -196,10 +196,14 @@ func ticketValues(t domain.Ticket) []any {
 	if t.Lease != nil {
 		holder, expires = t.Lease.Holder, formatTime(t.Lease.ExpiresAt)
 	}
+	archived := ""
+	if !t.ArchivedAt.IsZero() {
+		archived = formatTime(t.ArchivedAt)
+	}
 	return []any{
 		nullableID(t.RepoID), string(t.Kind), t.Title, t.Body, t.Spec, t.Design, string(t.Lane), string(t.Stage), t.Rank,
 		t.PRURL, t.Branch, t.BlockedReason, t.SpecRevision, t.DesignRevision, t.ApprovedSpecRevision, t.ApprovedDesignRevision,
-		holder, expires, t.CreatedBy, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), formatTime(t.LaneChangedAt), t.IsAutonomous, t.WorkModel, t.IsHealthCheck, nullableID(t.HealthCheckMergeSequence), string(t.Account),
+		holder, expires, t.CreatedBy, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), formatTime(t.LaneChangedAt), t.IsAutonomous, t.WorkModel, t.IsHealthCheck, nullableID(t.HealthCheckMergeSequence), string(t.Account), archived,
 	}
 }
 
@@ -236,6 +240,10 @@ func filterClause(filter app.TicketFilter) (string, []any) {
 	if filter.FilterAccount {
 		clause += " AND account IN ('', ?)"
 		args = append(args, string(filter.Account))
+	}
+	if filter.ExcludeArchived {
+		clause += " AND archived_at = '' AND NOT (lane = ? AND lane_changed_at <= ?)"
+		args = append(args, string(domain.LaneDeployed), formatTime(filter.DeployedCutoff))
 	}
 	if len(filter.ExcludeIDs) > 0 {
 		clause += " AND id NOT IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(filter.ExcludeIDs)), ", ") + ")"
@@ -281,11 +289,11 @@ type scanner interface {
 
 func scanTicket(row scanner) (domain.Ticket, error) {
 	var t domain.Ticket
-	var kind, lane, stage, holder, expires, created, updated, laneChanged, account string
+	var kind, lane, stage, holder, expires, created, updated, laneChanged, account, archived string
 	var repoID, mergeSequence sql.NullInt64
 	err := row.Scan(&t.ID, &repoID, &kind, &t.Title, &t.Body, &t.Spec, &t.Design, &lane, &stage, &t.Rank, &t.PRURL, &t.Branch,
 		&t.BlockedReason, &t.SpecRevision, &t.DesignRevision, &t.ApprovedSpecRevision, &t.ApprovedDesignRevision,
-		&holder, &expires, &t.CreatedBy, &created, &updated, &laneChanged, &t.IsAutonomous, &t.WorkModel, &t.IsHealthCheck, &mergeSequence, &account)
+		&holder, &expires, &t.CreatedBy, &created, &updated, &laneChanged, &t.IsAutonomous, &t.WorkModel, &t.IsHealthCheck, &mergeSequence, &account, &archived)
 	if err != nil {
 		return domain.Ticket{}, err
 	}
@@ -297,6 +305,11 @@ func scanTicket(row scanner) (domain.Ticket, error) {
 	}
 	if t.Lease, err = scanLease(holder, expires); err != nil {
 		return domain.Ticket{}, err
+	}
+	if archived != "" {
+		if t.ArchivedAt, err = parseTime(archived); err != nil {
+			return domain.Ticket{}, err
+		}
 	}
 	return t, parseTicketTimes(&t, created, updated, laneChanged)
 }

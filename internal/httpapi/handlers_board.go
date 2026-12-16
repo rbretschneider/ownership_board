@@ -15,6 +15,7 @@ func (s *server) boardRoutes(rt *router) {
 	rt.anyone("GET /api/v1/lanes", s.lanes)
 	rt.anyone("GET /api/v1/board", s.board)
 	rt.anyone("POST /api/v1/tickets", s.createTicket)
+	rt.human("POST /api/v1/tickets/archive", s.archiveTickets)
 	rt.anyone("GET /api/v1/tickets/{id}", s.ticket)
 	rt.anyone("PATCH /api/v1/tickets/{id}", s.editTicket)
 	rt.anyone("POST /api/v1/tickets/{id}/move", s.moveTicket)
@@ -81,6 +82,21 @@ func (s *server) createTicket(w http.ResponseWriter, r *http.Request, who caller
 	}
 	detail, err := s.deps.Board.Create(r.Context(), who.actor, draft)
 	return respondDetail(w, http.StatusCreated, detail, err)
+}
+
+// archiveTickets takes deployed tickets off the board.
+func (s *server) archiveTickets(w http.ResponseWriter, r *http.Request, who caller) error {
+	var body struct {
+		TicketIDs []int64 `json:"ticket_ids"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		return err
+	}
+	if err := s.deps.Board.Archive(r.Context(), who.actor, body.TicketIDs); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (s *server) ticket(w http.ResponseWriter, r *http.Request, _ caller) error {

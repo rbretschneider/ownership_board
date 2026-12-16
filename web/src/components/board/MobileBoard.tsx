@@ -1,6 +1,7 @@
 import type { LaneId } from "../../api/types";
 import { needsOwner } from "../../lib/stages";
 import type { BoardViewProps } from "./BoardViewProps";
+import { ArchiveAllButton } from "./ArchiveButtons";
 import { LaneList } from "./LaneList";
 import { LaneStrip } from "./LaneStrip";
 import { StageSummary } from "./StageSummary";
@@ -26,6 +27,7 @@ export function MobileBoard({ lanes, stages, ticketsByLane, activeLane, onSelect
       <section className="mobile-lane" aria-labelledby="mobile-lane-title">
         <header className="mobile-lane__header">
           <h2 id="mobile-lane-title" className="mobile-lane__title">{lane.label}</h2>
+          <ArchiveAllButton lane={lane.id} tickets={tickets} onArchived={listProps.onArchived} />
         </header>
         <p className="mobile-lane__description">{lane.description}</p>
         <StageSummary stages={stages} tickets={tickets} lane={lane.id} />

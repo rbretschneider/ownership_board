@@ -13,4 +13,6 @@ export interface BoardViewProps {
   onPointerDown: (event: PointerEvent<HTMLElement>, ticketId: number) => void;
   shouldIgnoreClick: () => boolean;
   onQuickAdd?: (kind: Kind) => void;
+  /** Reloads the board after tickets were archived. */
+  onArchived: () => void;
 }

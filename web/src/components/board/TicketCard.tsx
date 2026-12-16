@@ -7,6 +7,7 @@ import { useLeaseClock } from "../../hooks/useLeaseClock";
 import { cardTone } from "../../lib/activity";
 import { CARD_ATTR } from "../../lib/dropTargets";
 import { ticketHash } from "../../lib/hashRoute";
+import { ArchiveButton } from "./ArchiveButtons";
 import { TicketCardContent } from "./TicketCardContent";
 
 /** Props for {@link TicketCard}. */
@@ -19,10 +20,12 @@ export interface TicketCardProps {
   onPointerDown: (event: PointerEvent<HTMLElement>, ticketId: number) => void;
   /** Return true to cancel navigation (the click ended a drag). */
   shouldIgnoreClick: () => boolean;
+  /** Reloads the board after the ticket was archived. */
+  onArchived: () => void;
 }
 
 /** A board card. It is a link to the ticket so it works with keyboard and middle-click. */
-export function TicketCard({ ticket, stages, repo, isDragSource, onPointerDown, shouldIgnoreClick }: TicketCardProps) {
+export function TicketCard({ ticket, stages, repo, isDragSource, onPointerDown, shouldIgnoreClick, onArchived }: TicketCardProps) {
   const api = useApi();
   const toast = useToast();
   const now = useLeaseClock(ticket.lease?.expires_at);
@@ -52,6 +55,7 @@ export function TicketCard({ ticket, stages, repo, isDragSource, onPointerDown, 
             return false;
           }
         }} />
+        <ArchiveButton ticket={ticket} onArchived={onArchived} />
       </div>
     </div>
   );

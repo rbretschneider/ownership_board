@@ -58,6 +58,7 @@ type User = { id: number; name: string; email: string; is_admin: boolean; sso_li
 | GET    | `/api/v1/tickets/{id}` | | `TicketDetail` |
 | PATCH  | `/api/v1/tickets/{id}` | `EditTicket` | `TicketDetail` |
 | POST   | `/api/v1/tickets/{id}/move` | `{lane, after_id}` | `TicketDetail`. The server picks the stage. Agents may only submit a finished build to stage `pr` with `lane: "in_progress"`. |
+| POST   | `/api/v1/tickets/archive` | `{ticket_ids}` | 204. People only. Takes deployed tickets off the board, all or none (409 if one is not deployed). |
 | POST   | `/api/v1/tickets/{id}/comments` | `{body}` | `TicketDetail` |
 | PUT    | `/api/v1/tickets/{id}/spec` | `{spec, submit?}` | `TicketDetail` |
 | PUT    | `/api/v1/tickets/{id}/design` | `{design, submit?}` | `TicketDetail` |
@@ -346,7 +347,7 @@ type TimelineType =
   | "created" | "moved" | "comment" | "spec" | "design" | "questions"
   | "answers" | "edited" | "claimed" | "released"
   | "stage" | "approved" | "changes_requested" | "blocked" | "unblocked"
-  | "dependencies_met";
+  | "dependencies_met" | "archived";
 // moved (lane change): data {from, to}; stage: data {from, to} as stage ids;
 // spec/design: data {revision, submitted};
 // approved/changes_requested: data {checkpoint, revision}, body = the comment;

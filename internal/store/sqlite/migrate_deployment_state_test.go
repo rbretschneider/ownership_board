@@ -37,8 +37,8 @@ func TestDeploymentMigrationRoundTrip(t *testing.T) {
 		}
 		got := dumpTable(t, db, "tickets")
 		for i := range got {
-			// Columns added by later migrations at their defaults (0029: account).
-			got[i] = strings.ReplaceAll(got[i], " account=string:", "")
+			// Columns added by later migrations at their defaults (0029: account, 0031: archived_at).
+			got[i] = strings.ReplaceAll(strings.ReplaceAll(got[i], " account=string:", ""), " archived_at=string:", "")
 		}
 		want := append([]string(nil), ticketsBefore...)
 		for i := 0; i < 2; i++ {

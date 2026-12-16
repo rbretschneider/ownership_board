@@ -71,6 +71,10 @@ type TicketFilter struct {
 	// ExcludeIDs leaves out these tickets, such as builds held back for
 	// sharing files with a build already under way.
 	ExcludeIDs []int64
+	// ExcludeArchived leaves out tickets someone archived, and tickets deployed
+	// at or before DeployedCutoff.
+	ExcludeArchived bool
+	DeployedCutoff  time.Time
 	// FilterAccount limits results to tickets open to Account: unpinned ones,
 	// plus those pinned to Account when it names one.
 	FilterAccount bool

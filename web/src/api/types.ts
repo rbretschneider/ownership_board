@@ -360,6 +360,7 @@ export type TimelineType =
   | "unblocked"
   | "design"
   | "dependencies_met"
+  | "archived"
   | "ci";
 
 /** Who performed a timeline event. */

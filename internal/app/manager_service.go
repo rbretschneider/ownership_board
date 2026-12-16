@@ -47,7 +47,7 @@ func (s *BoardService) ManagerFlags(ctx context.Context, actor domain.Actor, sco
 		if err != nil {
 			return err
 		}
-		board, err := loadBoard(ctx, repos, scope.filter())
+		board, err := loadBoard(ctx, repos, scope.filter(), s.clock.Now())
 		if err != nil {
 			return err
 		}
