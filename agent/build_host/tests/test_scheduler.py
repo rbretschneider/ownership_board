@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+import urllib.error
 from unittest.mock import patch
 from common import host
 
@@ -247,6 +248,32 @@ class SchedulerTests(unittest.TestCase):
             self.assertIn('-j1',env['MAKEFLAGS'])
             for bad in ({'MAKEFLAGS':'-j'},{'MAKEFLAGS':'--jobs=0'},{'OMP_NUM_THREADS':'2,1'},{'CTEST_PARALLEL_LEVEL':''}):
                 with self.subTest(bad=bad),self.assertRaises(ValueError): host.resource_limits(config,bad)
+
+    def test_refused_claim_keeps_running_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            loop,board,clock=self.setup_loop(tmp)
+            loop.config['max_parallel']=2
+            board.status['max_parallel']=2
+            assignment=host.Assignment({'id':'f'*64,'attempt':1},None)
+            loop.active[assignment.job['id']]=assignment
+            original=board.request
+            def refused(method,path,body=None):
+                if path.endswith('/claim'): raise host.BoardNotListening('refused')
+                return original(method,path,body)
+            board.request=refused
+            with patch.object(loop,'capacity',return_value=2): loop.tick()
+            self.assertIsNotNone(loop.failure_since)
+            self.assertFalse(assignment.cancel.is_set())
+            self.assertEqual(loop.quiet_until,0)
+            self.assertFalse(loop.claim_pending)
+
+    def test_client_tells_a_refused_connection_apart(self):
+        client=host.BoardClient('https://board.example')
+        with patch.object(client.opener,'open',side_effect=urllib.error.URLError(ConnectionRefusedError())):
+            with self.assertRaises(host.BoardNotListening): client.open('GET','/api/v1/build-host/status',signed=False)
+        with patch.object(client.opener,'open',side_effect=urllib.error.URLError(TimeoutError())):
+            with self.assertRaises(OSError) as caught: client.open('GET','/api/v1/build-host/status',signed=False)
+            self.assertNotIsInstance(caught.exception,host.BoardNotListening)
 
     def test_server_error_after_claim_is_ambiguous(self):
         with tempfile.TemporaryDirectory() as tmp:

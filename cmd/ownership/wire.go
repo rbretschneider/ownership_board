@@ -89,6 +89,11 @@ func build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*applic
 		db.Close()
 		return nil, fmt.Errorf("recover bundle storage: %w", err)
 	}
+	go func() {
+		if err := jobs.VerifyBundles(ctx); err != nil && ctx.Err() == nil {
+			logger.Error("stored build bundles failed their integrity check", "error", err)
+		}
+	}()
 	// The flaky-test detector starts from the failures already on record.
 	if err = jobs.BackfillTestFailures(ctx); err != nil {
 		db.Close()

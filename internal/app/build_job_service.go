@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -547,17 +548,34 @@ func (s *BuildJobService) RecoverStorage(ctx context.Context) error {
 				return closeErr
 			}
 		}
-		jobs, e := r.BuildJobs().Bundles(ctx)
-		if e != nil {
-			return e
-		}
-		for _, j := range jobs {
-			if e = s.bundles.Verify(j.ID, j.Bytes, j.SHA256); e != nil {
-				return fmt.Errorf("stored bundle %s: %w", j.ID, e)
-			}
-		}
 		return nil
 	})
+}
+
+// VerifyBundles re-hashes every stored bundle and reports the ones that no
+// longer match their job. It reads gigabytes, so it runs beside the server and
+// outside any transaction: on 2026-12-16 it held the write lock for 66 seconds
+// before the board listened, and a build host gave up a check it had run for
+// two and a half hours.
+func (s *BuildJobService) VerifyBundles(ctx context.Context) error {
+	var listed []BuildJobBundle
+	err := s.store.Read(ctx, func(r Repos) (e error) {
+		listed, e = r.BuildJobs().Bundles(ctx)
+		return e
+	})
+	if err != nil {
+		return err
+	}
+	var unusable []error
+	for _, j := range listed {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = s.bundles.Verify(j.ID, j.Bytes, j.SHA256); err != nil {
+			unusable = append(unusable, fmt.Errorf("stored bundle %s: %w", j.ID, err))
+		}
+	}
+	return errors.Join(unusable...)
 }
 
 // BuildJobAttempts is how many runs one commit's job gets in all: the reaper's

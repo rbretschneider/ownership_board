@@ -107,6 +107,10 @@ class BoardError(RuntimeError):
         self.retry_after = retry_after
 
 
+class BoardNotListening(OSError):
+    """The board refused the connection, so it never received the request."""
+
+
 class BoardClient:
     def __init__(self, origin, host_id=None, key=None):
         self.origin = board_origin(origin)
@@ -129,6 +133,8 @@ class BoardClient:
             raise BoardError(exc.code, min(120, int(delay)) if delay.isdecimal() else 0) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             # Never include request headers or enrollment bodies in errors.
+            if isinstance(getattr(exc, 'reason', exc), ConnectionRefusedError):
+                raise BoardNotListening('board connection refused') from None
             raise OSError('board connection failed') from None
 
     def request(self, method, path, body=None, **kwargs):
@@ -1844,6 +1850,13 @@ class AgentLoop:
         self.quiet_until = self.clock()+185
         try:
             reply = self.client.request('POST',API+'/claim',{})
+        except BoardNotListening:
+            # Nothing was sent, so nothing was assigned: keep the running checks. A board
+            # restart refuses connections for a few seconds (2026-12-16: one claim in that
+            # window threw away a check that had run for two and a half hours).
+            self.mark_claim(False)
+            self.quiet_until = 0
+            raise
         except (OSError,ValueError,BoardError) as exc:
             if isinstance(exc,BoardError) and 400 <= exc.status < 500 and exc.status != 408:
                 self.mark_claim(False)
