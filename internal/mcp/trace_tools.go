@@ -54,7 +54,8 @@ func (recordDecision) Definition() Definition {
 	return Definition{
 		Name: "record_decision",
 		Description: "Record a significant choice on a ticket you hold the lease on: approach, trade-off, scope cut, dependency, or a deviation from the spec. " +
-			"You may replace your own or delegated decisions with supersedes_id; you cannot replace the owner's binding decisions (ask a question instead).",
+			"You may replace your own or delegated decisions with supersedes_id; you cannot replace the owner's binding decisions (ask a question instead). " +
+			"From the owner's delegate token the decision is binding: use it to settle when or how something is proven, never to drop a check, change what the product does or loosen security.",
 		InputSchema: object(map[string]any{
 			"id":            ticketIDProp(),
 			"summary":       prop("string", "The decision in one sentence (at most 300 characters)."),

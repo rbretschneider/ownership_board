@@ -169,11 +169,18 @@ These override anything above that disagrees.
   - `delegated`: a person deferred ("your call") or used **Accept
     recommendations** (the answer payload carries `bulk: true`).
   - `agent`: recorded by an agent.
+  A decision recorded with the owner's delegate token is `binding` too, with
+  source `delegate` (Ryan, 2026-12-16, after #449: the reviewer and workers
+  treated the delegate's release-order ruling as optional). Its limits are
+  stated in the brief, not enforced by the server: it settles when and how
+  something is proven, and never drops a check, changes what the product does
+  or loosens security.
   `source`, `weight`, `decided_by` ({kind, id, name}) and `superseded_by_id`
   are set by the server only. The prompt text in an answer-derived decision is
   credited to the agent that asked it ("asked by loop-a").
 - **Superseding (SEC-01).** Only a person may supersede a `binding` decision;
-  an agent that disagrees asks a question instead. The superseded decision
+  an agent that disagrees asks a question instead. The delegate may also
+  supersede a `delegate` decision, never the owner's. The superseded decision
   must be on the same ticket, active, not itself, and get one successor; both
   links are written in one transaction.
 - **Answers never fail on decisions (SEC-03).** Answer-derived decisions are

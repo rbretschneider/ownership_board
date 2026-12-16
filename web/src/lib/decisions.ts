@@ -5,7 +5,7 @@ export const WEIGHT_ORDER: readonly DecisionWeight[] = ["binding", "delegated", 
 
 /** Badge text and tooltip for each weight. */
 export const WEIGHT_LABELS: Readonly<Record<DecisionWeight, { text: string; title: string }>> = {
-  binding: { text: "Your decision", title: "A person chose this explicitly; agents must follow it" },
+  binding: { text: "Your decision", title: "You or your delegate chose this explicitly; agents must follow it" },
   delegated: { text: "Delegated", title: "You let the AI decide" },
   agent: { text: "AI", title: "Recorded by an agent; context, not binding" },
 };

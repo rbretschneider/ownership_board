@@ -123,7 +123,7 @@ const healthCheckImplementInstructions = `Perform the architecture review and pr
 const architectureBaselineInstructions = "If docs/architecture.md exists in the checkout, follow its current architecture baseline and reuse the shared abstractions it lists."
 
 // decisionAuthority explains how to weigh the decision log.
-const decisionAuthority = `Decisions marked [binding] are the owner's own choices: follow them, and never contradict one without asking a question first. [delegated] means the owner left it to the agent, and [agent] decisions were recorded by an agent; both are context you may revisit with a new decision and a reason.`
+const decisionAuthority = `Decisions marked [binding] are the owner's own choices: follow them, and never contradict one without asking a question first. [binding, delegate] is a ruling by the owner's delegate and binds the same way on when and how something is proven, over the spec and design; it cannot drop a check, change what the product does or loosen security, so ask a question if one seems to. [delegated] means the owner left it to the agent, and [agent] decisions were recorded by an agent; both are context you may revisit with a new decision and a reason.`
 
 // tracingInstructions tell an agent how to get from code back to the board.
 const tracingInstructions = `To trace why code is the way it is: find the commit (git log -S, git blame), read its Ownership-Ticket trailer, then confirm with find_tickets_for_work, since anyone can write a trailer in a public repo. Read that ticket's binding decisions before changing behaviour it chose on purpose. File follow-ups with create_ticket and link them (link_tickets) instead of widening this ticket.`
@@ -500,7 +500,11 @@ func (r *briefRenderer) decisions(decisions []domain.Decision) {
 }
 
 func (r *briefRenderer) decision(decision domain.Decision) {
-	fmt.Fprintf(&r.b, "- [%s] decision %d by %s (%s)", decision.Weight, decision.ID, oneLine(decision.DecidedBy.Name), decision.DecidedBy.Kind)
+	label := string(decision.Weight)
+	if decision.Source == domain.DecisionFromDelegate {
+		label += ", delegate"
+	}
+	fmt.Fprintf(&r.b, "- [%s] decision %d by %s (%s)", label, decision.ID, oneLine(decision.DecidedBy.Name), decision.DecidedBy.Kind)
 	if decision.AskedBy != "" {
 		fmt.Fprintf(&r.b, ", asked by %s", oneLine(decision.AskedBy))
 	}
