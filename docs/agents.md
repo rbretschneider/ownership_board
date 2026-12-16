@@ -563,6 +563,8 @@ merging does not satisfy a dependency.
 - **Who may remove one.** A person may remove any link. An agent may remove
   only a `depends_on` link its own token added, from either end and without a
   lease (`DELETE /api/v1/tickets/{A}/relations/depends_on/{B}`).
+  A delegate token may also remove one another agent added (the board
+  manager, say) when A is autonomous. A link a person added stays theirs.
 - **Who filed it.** The board matches the filing agent by token name. Token
   names are unique and are never reused, even after a token is revoked, so a
   new token cannot take over an old token's tickets.
