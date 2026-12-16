@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRightLeft,
   Bot,
   CircleAlert,
@@ -49,6 +50,7 @@ const EVENT_ICONS: Record<Exclude<TimelineType, "comment">, typeof Bot> = {
   unblocked: Play,
   design: DraftingCompass,
   dependencies_met: GitMerge,
+  archived: Archive,
   ci: CircleSlash,
 };
 
@@ -132,6 +134,8 @@ function describe(entry: TimelineEntry, lanes: Lane[], stages: Stage[]): string 
       return "updated the design";
     case "dependencies_met":
       return dependenciesMetText(entry.data);
+    case "archived":
+      return "archived this";
     case "ci":
       return describeCIAction(entry);
     default:

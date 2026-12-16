@@ -17,6 +17,8 @@ export interface LaneListProps {
   shouldIgnoreClick: () => boolean;
   /** Opens the create dialog for that kind; offered in an empty Todo lane. */
   onQuickAdd?: (kind: Kind) => void;
+  /** Reloads the board after tickets were archived. */
+  onArchived: () => void;
 }
 
 /** The cards of one lane, plus the drop indicator while dragging. */
@@ -30,6 +32,7 @@ export function LaneList({
   onPointerDown,
   shouldIgnoreClick,
   onQuickAdd,
+  onArchived,
 }: LaneListProps) {
   const [showAllDeployed, setShowAllDeployed] = useState(false);
   const hasMore = lane === "deployed" && tickets.length > 5;
@@ -56,6 +59,7 @@ export function LaneList({
               isDragSource={isSource}
               onPointerDown={onPointerDown}
               shouldIgnoreClick={shouldIgnoreClick}
+              onArchived={onArchived}
             />
           </Fragment>
         );

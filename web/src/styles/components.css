@@ -1821,6 +1821,27 @@ a.runners__next:hover { color: var(--text); }
 .card__actions:empty { display: none; }
 .card__actions:not(:empty) { padding: 8px var(--card-pad-x); }
 .card__actions .button { width: 100%; }
+
+/* Quiet by default: archiving is tidying, not the card's main action. */
+.archive-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.archive-button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.archive-button:disabled { cursor: progress; }
+.archive-button--all { margin: -4px -6px -4px auto; }
+.card__actions .archive-button { display: flex; margin: -4px -6px -4px auto; }
+@media (pointer: coarse) { .archive-button { min-height: 40px; } }
 .card__link:has(+ .card__actions:not(:empty)) .stepper { border-radius: 0; }
 .card__top-right--deploying { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
 .card__lease-holder { min-width: 0; max-width: 10rem; color: var(--text-muted); font-size: 0.6875rem; overflow-wrap: anywhere; white-space: normal; }

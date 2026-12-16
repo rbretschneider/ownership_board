@@ -126,6 +126,7 @@ export function BoardScreen({ route }: BoardScreenProps) {
     onPointerDown: drag.startPress,
     shouldIgnoreClick: drag.consumeClick,
     onQuickAdd: (kind: Kind) => setCreateRequest({ kind }),
+    onArchived: refetch,
   };
 
   return (

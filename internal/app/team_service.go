@@ -121,7 +121,7 @@ func (s *BoardService) Team(ctx context.Context) (Team, error) {
 		if err != nil {
 			return err
 		}
-		board, err := loadBoard(ctx, repos, RepoScope{}.filter())
+		board, err := loadBoard(ctx, repos, RepoScope{}.filter(), s.clock.Now())
 		if err != nil {
 			return err
 		}

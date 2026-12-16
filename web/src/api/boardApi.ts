@@ -88,6 +88,8 @@ export interface BoardApi {
   /** Clears Blocked; an empty comment sends none. */
   unblock(id: number, comment: string): Promise<TicketDetail>;
   deleteTicket(id: number): Promise<void>;
+  /** Takes deployed tickets off the board, all or none; 409 when one is not deployed. */
+  archiveTickets(ids: number[]): Promise<void>;
   addWorkLink(id: number, input: WorkLinkInput): Promise<TicketDetail>;
   removeWorkLink(id: number, linkId: number): Promise<TicketDetail>;
   /** Tickets a commit or PR belongs to, from recorded work links only. */
@@ -163,6 +165,7 @@ export function createBoardApi(http: HttpClient): BoardApi {
     requestChanges: (id, input) => http.request("POST", `${t(id)}/request-changes`, input),
     unblock: (id, comment) => http.request("POST", `${t(id)}/unblock`, comment === "" ? {} : { comment }),
     deleteTicket: (id) => http.request("DELETE", t(id)),
+    archiveTickets: (ids) => http.request("POST", "/tickets/archive", { ticket_ids: ids }),
     addWorkLink: (id, input) => http.request("POST", `${t(id)}/work-links`, input),
     removeWorkLink: (id, linkId) => http.request("DELETE", `${t(id)}/work-links/${linkId}`),
     findWork: (lookup) => http.request("GET", `/work-links${workLookupQuery(lookup)}`),

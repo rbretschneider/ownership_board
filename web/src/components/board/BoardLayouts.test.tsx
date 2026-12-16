@@ -11,7 +11,7 @@ import { lanes, prTicket } from "./boardFixture";
 (globalThis as unknown as {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
 const stages: Stage[] = [{ id: "pr", lane: "in_progress", label: "PR open", is_owner_review: true }];
-const props = { lanes, stages, ticketsByLane: new Map([["in_progress" as const, [prTicket]]]), reposById: new Map(), draggedId: null, target: null, onPointerDown: () => {}, shouldIgnoreClick: () => false };
+const props = { lanes, stages, ticketsByLane: new Map([["in_progress" as const, [prTicket]]]), reposById: new Map(), draggedId: null, target: null, onPointerDown: () => {}, shouldIgnoreClick: () => false, onArchived: () => {} };
 
 it("renders four desktop columns and drop lists in supplied API order", () => {
   const host = document.createElement("div");

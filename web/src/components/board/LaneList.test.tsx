@@ -10,7 +10,7 @@ afterEach(() => { document.body.innerHTML = ""; });
 it("keeps five Deployed cards and expands without affecting other lanes", async () => {
  const host = document.createElement("div"); document.body.append(host);
  const root = createRoot(host);
- const props = {tickets, stages: [], reposById: new Map(), draggedId: null, target: null, onPointerDown: () => {}, shouldIgnoreClick: () => false};
+ const props = {tickets, stages: [], reposById: new Map(), draggedId: null, target: null, onPointerDown: () => {}, shouldIgnoreClick: () => false, onArchived: () => {}};
  await act(async () => { root.render(<BoardTestProviders><LaneList lane="deployed" {...props} /></BoardTestProviders>); });
  expect(host.querySelectorAll("[data-card-id]")).toHaveLength(5);
  const button = host.querySelector("button")!;

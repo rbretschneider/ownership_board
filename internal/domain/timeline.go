@@ -33,6 +33,8 @@ const (
 	// on was completed, so agents can claim it; data {ticket_id, merged_by_kind},
 	// with the actor that completed that ticket.
 	TimelineDependenciesMet TimelineType = "dependencies_met"
+	// TimelineArchived records that a person took the ticket off the board.
+	TimelineArchived TimelineType = "archived"
 )
 
 // TimelineEntry is one line of a ticket's history.
