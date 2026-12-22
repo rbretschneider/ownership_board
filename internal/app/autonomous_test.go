@@ -539,3 +539,29 @@ func TestADelegateRelinksAnAutonomousTicketsPRAfterARepoMoves(t *testing.T) {
 		t.Fatal("a delegate renamed a ticket in its PR stage")
 	}
 }
+
+func TestADelegateRepinsAnInFlightAutonomousTicketToAnotherAccount(t *testing.T) {
+	f := newFixture(t)
+	repo := f.syncedRepo("acme/api", "https://git.example.com/acme/api", true)
+	id := f.mustCreateAutonomous(repo.ID)
+	codex := "codex"
+	if _, err := f.board.Edit(f.ctx, delegate, id, domain.TicketEdit{Account: &codex}); err != nil {
+		t.Fatalf("pin while queued: %v", err)
+	}
+	f.mustClaim(agent, app.ClaimInput{Account: "codex"})
+	if _, err := f.board.SaveDesign(f.ctx, agent, id, app.SaveTextInput{Text: "The plan.", IsSubmit: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.mustClaim(agent, app.ClaimInput{Account: "codex"})
+	f.requireStage(id, domain.StageBuild)
+	claude := "claude"
+	if _, err := f.board.Edit(f.ctx, other, id, domain.TicketEdit{Account: &claude}); err == nil {
+		t.Fatal("an ordinary agent repinned a ticket in build")
+	}
+	if _, err := f.board.Edit(f.ctx, delegate, id, domain.TicketEdit{Account: &claude}); err != nil {
+		t.Fatalf("delegate repin: %v", err)
+	}
+	if got := f.detail(id).Ticket.Account; got != domain.Account("claude") {
+		t.Fatalf("account = %q, want claude", got)
+	}
+}

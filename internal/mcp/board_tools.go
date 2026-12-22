@@ -320,7 +320,7 @@ func (updateTicket) Definition() Definition {
 			"pr_url":  prop("string", "Absolute URL of the pull request."),
 			"branch":  prop("string", "The branch name."),
 			"title":   prop("string", "A clearer title."),
-			"account": accountProp("Pin the ticket to one model account, or \"any\" to unpin. Agents may change it only while the ticket is being refined."),
+			"account": accountProp("Pin the ticket to one model account, or \"any\" to unpin. Agents may change it only while the ticket is being refined; the owner's delegate may also repin an autonomous ticket while it builds or waits in its PR stage."),
 		}, "id"),
 	}
 }
