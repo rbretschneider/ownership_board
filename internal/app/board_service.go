@@ -265,17 +265,19 @@ func requireFilingRoom(ctx context.Context, repos Repos, actor domain.Actor, now
 	return nil
 }
 
-// delegateRelinksPR lets the owner's delegate agent repoint an autonomous ticket's
-// pull request and branch while it builds or waits in its PR stage: after a repo moves
-// hosts, every open PR is re-opened on the new host and its tickets relinked
-// (2026-12-01, MakerCAD to Forgejo). Only those two fields; everything else keeps the
-// ordinary agent rules.
-func delegateRelinksPR(actor domain.Actor, ticket domain.Ticket, changed []string) bool {
+// delegateEditsInFlight lets the owner's delegate agent change three fields of an
+// autonomous ticket while it builds or waits in its PR stage. The pull request and
+// branch: after a repo moves hosts, every open PR is re-opened on the new host and its
+// tickets relinked (2026-12-01, MakerCAD to Forgejo). The account pin: a ticket pinned
+// to an account whose week is spent waits for its reset while every worker is idle
+// (2026-12-22, #487 pinned to Codex at 99% of its week, owner: "Codex is filled, get
+// it over the line"). Everything else keeps the ordinary agent rules.
+func delegateEditsInFlight(actor domain.Actor, ticket domain.Ticket, changed []string) bool {
 	if !actor.IsDelegate || !ticket.IsAutonomous || (ticket.Stage != domain.StageBuild && ticket.Stage != domain.StagePR) {
 		return false
 	}
 	for _, field := range changed {
-		if field != "pr_url" && field != "branch" {
+		if field != "pr_url" && field != "branch" && field != "account" {
 			return false
 		}
 	}
@@ -297,7 +299,7 @@ func (s *BoardService) Edit(ctx context.Context, actor domain.Actor, id int64, e
 		if err != nil || len(changed) == 0 {
 			return nil, err
 		}
-		if actor.IsAgent() && !delegateRelinksPR(actor, *ticket, changed) {
+		if actor.IsAgent() && !delegateEditsInFlight(actor, *ticket, changed) {
 			if err := ticket.AgentMayEdit(changed); err != nil {
 				return nil, err
 			}
